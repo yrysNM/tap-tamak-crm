@@ -20,6 +20,20 @@ type VerificationView = {
   noDocuments: boolean;
 };
 
+enum VerificationStatus {
+  PENDING = "PENDING",
+  UNDER_REVIEW = "UNDER_REVIEW",
+  APPROVED = "APPROVED",
+  REJECTED = "REJECTED",
+}
+
+const VERIFICATION_STATUS_OPTIONS: VerificationStatus[] = [
+  VerificationStatus.PENDING,
+  VerificationStatus.UNDER_REVIEW,
+  VerificationStatus.APPROVED,
+  VerificationStatus.REJECTED,
+];
+
 function errMessage(e: unknown): string {
   if (e && typeof e === "object" && "data" in e) {
     const d = (e as { data?: { message?: string } }).data;
@@ -106,9 +120,9 @@ function formatIsoLabel(raw: unknown): string {
   return Number.isNaN(dt.getTime())
     ? raw.trim()
     : dt.toLocaleString(undefined, {
-        dateStyle: "medium",
-        timeStyle: "short",
-      });
+      dateStyle: "medium",
+      timeStyle: "short",
+    });
 }
 
 function extractFromDocuments(
@@ -167,10 +181,10 @@ function extractFromDocuments(
 
   const submittedAtLabel = formatIsoLabel(
     d.submittedAt ??
-      d.submitted_at ??
-      d.createdAt ??
-      d.updatedAt ??
-      d.submittedOn,
+    d.submitted_at ??
+    d.createdAt ??
+    d.updatedAt ??
+    d.submittedOn,
   );
 
   const photoKeys = [
@@ -323,11 +337,76 @@ const base = useApiBase();
 const verificationUrl = computed(
   () => `${base.value}/api/v1/crm/cooks/verifications`,
 );
+const updateVerificationStatusUrl = (cookId: string) =>
+  `${verificationUrl.value}/${encodeURIComponent(cookId)}/status`;
 
 const cooks = ref<VerificationView[]>([]);
 const listMeta = ref<ListMeta | null>(null);
 const listPending = ref(true);
 const listError = ref("");
+const updatePending = ref(false);
+const updateError = ref("");
+
+const isStatusModalOpen = ref(false);
+const targetCook = ref<VerificationView | null>(null);
+const nextStatus = ref<VerificationStatus>(VerificationStatus.PENDING);
+const rejectionReasonInput = ref("");
+
+function openStatusModal(cook: VerificationView) {
+  targetCook.value = cook;
+  nextStatus.value = VERIFICATION_STATUS_OPTIONS.includes(
+    cook.verificationStatus as VerificationStatus,
+  )
+    ? (cook.verificationStatus as VerificationStatus)
+    : VerificationStatus.PENDING;
+  rejectionReasonInput.value = cook.rejectionReason || "";
+  updateError.value = "";
+  isStatusModalOpen.value = true;
+}
+
+function closeStatusModal() {
+  isStatusModalOpen.value = false;
+  targetCook.value = null;
+  updateError.value = "";
+}
+
+async function saveVerificationStatus() {
+  if (!targetCook.value || !accessToken.value) {
+    updateError.value = "Not signed in.";
+    return;
+  }
+
+  updatePending.value = true;
+  updateError.value = "";
+  try {
+    const payload: Record<string, string> = {
+      status: nextStatus.value,
+    };
+    if (nextStatus.value === VerificationStatus.REJECTED) {
+      payload.rejectionReason = rejectionReasonInput.value.trim();
+    }
+
+    await fetchWithAuthRetry(
+      updateVerificationStatusUrl(targetCook.value.cookId),
+      {
+        method: "PATCH",
+        body: payload,
+      },
+    );
+
+    targetCook.value.verificationStatus = nextStatus.value;
+    if (nextStatus.value === VerificationStatus.REJECTED) {
+      targetCook.value.rejectionReason = rejectionReasonInput.value.trim();
+    } else {
+      targetCook.value.rejectionReason = "";
+    }
+  } catch (e) {
+    updateError.value = errMessage(e);
+  } finally {
+    updatePending.value = false;
+    closeStatusModal();
+  }
+}
 
 async function loadVerification() {
   listError.value = "";
@@ -356,8 +435,7 @@ onMounted(() => {
 
 <template>
   <div
-    class="min-h-[calc(100vh-3.25rem)] bg-white px-4 py-6 pb-12 font-sans text-neutral-900 sm:px-6 md:px-8"
-  >
+    class="rounded-t-3xl min-h-[calc(100vh-3.25rem)] bg-white px-4 py-6 pb-12 font-sans text-neutral-900 sm:px-6 md:px-8">
     <header class="mb-6 flex flex-wrap items-start justify-between gap-4">
       <div>
         <h1 class="text-2xl font-semibold text-neutral-900">
@@ -366,25 +444,18 @@ onMounted(() => {
         <p class="mt-1 text-sm text-neutral-500">
           Signed in as
           {{ user?.firstName ?? "…" }}
-          <span v-if="user?.role" class="text-neutral-400"
-            >({{ user.role }})</span
-          >
+          <span v-if="user?.role" class="text-neutral-400">({{ user.role }})</span>
         </p>
       </div>
       <div class="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
+        <button type="button"
           class="cursor-pointer rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-sm text-primary transition hover:border-primary/40 hover:bg-primary/5"
-          :disabled="listPending"
-          @click="loadVerification"
-        >
+          :disabled="listPending" @click="loadVerification">
           Refresh
         </button>
-        <button
-          type="button"
+        <button type="button"
           class="cursor-pointer rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-sm text-primary transition hover:border-primary/40 hover:bg-primary/5"
-          @click="logout"
-        >
+          @click="logout">
           Sign out
         </button>
       </div>
@@ -393,11 +464,9 @@ onMounted(() => {
     <div v-if="listPending" class="text-neutral-500">Loading verification…</div>
     <div v-else-if="listError" class="text-red-600">
       {{ listError }}
-      <button
-        type="button"
+      <button type="button"
         class="ml-2 cursor-pointer text-primary underline decoration-primary/40 underline-offset-2 hover:text-primary/90"
-        @click="loadVerification"
-      >
+        @click="loadVerification">
         Retry
       </button>
     </div>
@@ -414,14 +483,9 @@ onMounted(() => {
       </p>
 
       <div v-else class="space-y-10">
-        <article
-          v-for="cook in cooks"
-          :key="cook.cookId"
-          class="rounded-xl border border-neutral-200 bg-white shadow-sm"
-        >
-          <div
-            class="border-b border-neutral-200 bg-neutral-50/90 px-4 py-4 sm:px-5"
-          >
+        <article v-for="cook in cooks" :key="cook.cookId"
+          class="rounded-xl border border-neutral-200 bg-white shadow-sm">
+          <div class="border-b border-neutral-200 bg-neutral-50/90 px-4 py-4 sm:px-5">
             <div class="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <h2 class="text-lg font-semibold text-neutral-900">
@@ -435,10 +499,16 @@ onMounted(() => {
                 </p>
               </div>
               <span
-                class="inline-flex shrink-0 rounded-full border border-neutral-200 bg-white px-3 py-1 text-xs font-medium text-neutral-800"
-              >
+                class="inline-flex shrink-0 rounded-full border border-neutral-200 bg-white px-3 py-1 text-xs font-medium text-neutral-800">
                 {{ cook.verificationStatus }}
               </span>
+            </div>
+            <div class="mt-3">
+              <button type="button"
+                class="cursor-pointer rounded-lg border border-primary bg-primary px-3 py-1.5 text-sm font-medium text-white transition hover:bg-primary/90"
+                @click="openStatusModal(cook)">
+                Change status
+              </button>
             </div>
             <dl v-if="cook.submittedAtLabel" class="mt-3 m-0 text-sm">
               <dt class="inline text-neutral-500">Submitted:</dt>
@@ -446,93 +516,51 @@ onMounted(() => {
                 {{ cook.submittedAtLabel }}
               </dd>
             </dl>
-            <p
-              v-if="cook.rejectionReason"
-              class="mt-3 mb-0 border-t border-neutral-200/80 pt-3 text-sm text-red-700"
-            >
+            <p v-if="cook.rejectionReason" class="mt-3 mb-0 border-t border-neutral-200/80 pt-3 text-sm text-red-700">
               <span class="font-medium">Rejection reason:</span>
               {{ cook.rejectionReason }}
             </p>
-            <p
-              v-if="cook.noDocuments"
-              class="mt-3 mb-0 text-sm text-neutral-600"
-            >
+            <p v-if="cook.noDocuments" class="mt-3 mb-0 text-sm text-neutral-600">
               No documents submitted for this cook.
             </p>
           </div>
 
           <div class="px-4 py-5 sm:px-5">
-            <div
-              v-if="
-                !cook.noDocuments &&
-                !cook.imageUrls.length &&
-                !cook.documentLinks.length
-              "
-              class="text-sm text-neutral-500"
-            >
+            <div v-if="
+              !cook.noDocuments &&
+              !cook.imageUrls.length &&
+              !cook.documentLinks.length
+            " class="text-sm text-neutral-500">
               Documents object present but no kitchen photos or file URLs were
               found.
             </div>
 
             <template v-else-if="!cook.noDocuments">
-              <h3
-                v-if="cook.imageUrls.length"
-                class="mb-3 text-base font-semibold text-neutral-900"
-              >
+              <h3 v-if="cook.imageUrls.length" class="mb-3 text-base font-semibold text-neutral-900">
                 Kitchen photos
               </h3>
-              <ul
-                v-if="cook.imageUrls.length"
-                class="mb-8 grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5"
-              >
-                <li
-                  v-for="(url, index) in cook.imageUrls"
-                  :key="cook.cookId + url + index"
-                  class="overflow-hidden rounded-xl border border-neutral-200 bg-neutral-50"
-                >
-                  <a
-                    :href="url"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    class="block aspect-square"
-                  >
-                    <img
-                      :src="url"
-                      :alt="`Kitchen photo ${index + 1}`"
-                      class="h-full w-full object-cover"
-                      loading="lazy"
-                    />
+              <ul v-if="cook.imageUrls.length"
+                class="mb-8 grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+                <li v-for="(url, index) in cook.imageUrls" :key="cook.cookId + url + index"
+                  class="overflow-hidden rounded-xl border border-neutral-200 bg-neutral-50">
+                  <a :href="url" target="_blank" rel="noopener noreferrer" class="block aspect-square">
+                    <img :src="url" :alt="`Kitchen photo ${index + 1}`" class="h-full w-full object-cover"
+                      loading="lazy" />
                   </a>
                 </li>
               </ul>
 
-              <h3
-                v-if="cook.documentLinks.length"
-                class="mb-3 text-base font-semibold text-neutral-900"
-              >
+              <h3 v-if="cook.documentLinks.length" class="mb-3 text-base font-semibold text-neutral-900">
                 Documents
               </h3>
-              <ul
-                v-if="cook.documentLinks.length"
-                class="m-0 list-none space-y-2 p-0"
-              >
-                <li
-                  v-for="(doc, index) in cook.documentLinks"
-                  :key="doc.url + index"
-                  class="rounded-lg border border-neutral-200 bg-neutral-50/50 px-4 py-3 text-sm"
-                >
-                  <a
-                    :href="doc.url"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    class="font-medium text-primary no-underline hover:underline"
-                  >
+              <ul v-if="cook.documentLinks.length" class="m-0 list-none space-y-2 p-0">
+                <li v-for="(doc, index) in cook.documentLinks" :key="doc.url + index"
+                  class="rounded-lg border border-neutral-200 bg-neutral-50/50 px-4 py-3 text-sm">
+                  <a :href="doc.url" target="_blank" rel="noopener noreferrer"
+                    class="font-medium text-primary no-underline hover:underline">
                     Open {{ doc.label }}
                   </a>
-                  <p
-                    class="mt-1 mb-0 truncate font-mono text-xs text-neutral-500"
-                    :title="doc.url"
-                  >
+                  <p class="mt-1 mb-0 truncate font-mono text-xs text-neutral-500" :title="doc.url">
                     {{ doc.url }}
                   </p>
                 </li>
@@ -542,5 +570,57 @@ onMounted(() => {
         </article>
       </div>
     </template>
+
+    <div v-if="isStatusModalOpen" class="fixed inset-0 z-50 flex items-center justify-center bg-neutral-900/50 px-4"
+      role="dialog" aria-modal="true" @click.self="closeStatusModal">
+      <div class="w-full max-w-md rounded-xl bg-white p-5 shadow-xl">
+        <h2 class="text-lg font-semibold text-neutral-900">
+          Change verification status
+        </h2>
+        <p v-if="targetCook" class="mt-1 text-sm text-neutral-600">
+          {{ targetCook.businessName }} · {{ targetCook.cookId }}
+        </p>
+
+        <label class="mt-4 block text-sm font-medium text-neutral-700">
+          New status
+        </label>
+        <select v-model="nextStatus"
+          class="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm text-neutral-900 focus:border-primary focus:outline-none"
+          :disabled="updatePending">
+          <option v-for="status in VERIFICATION_STATUS_OPTIONS" :key="status" :value="status">
+            {{ status }}
+          </option>
+        </select>
+
+        <div v-if="nextStatus === VerificationStatus.REJECTED" class="mt-4">
+          <label for="rejectionReason" class="block text-sm font-medium text-neutral-700">
+            Rejection reason
+          </label>
+          <textarea id="rejectionReason" v-model="rejectionReasonInput" rows="3"
+            class="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm text-neutral-900 focus:border-primary focus:outline-none"
+            placeholder="Provide a reason" :disabled="updatePending" />
+        </div>
+
+        <p v-if="updateError" class="mt-3 text-sm text-red-600">
+          {{ updateError }}
+        </p>
+
+        <div class="mt-5 flex justify-end gap-2">
+          <button type="button"
+            class="cursor-pointer rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-sm text-neutral-700 transition hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-60"
+            :disabled="updatePending" @click="closeStatusModal">
+            Cancel
+          </button>
+          <button type="button"
+            class="cursor-pointer rounded-lg border border-primary bg-primary px-3 py-1.5 text-sm font-medium text-white transition hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-60"
+            :disabled="updatePending ||
+              (nextStatus === VerificationStatus.REJECTED &&
+                !rejectionReasonInput.trim())
+              " @click="saveVerificationStatus">
+            {{ updatePending ? "Saving…" : "Save" }}
+          </button>
+        </div>
+      </div>
+    </div>
   </div>
 </template>

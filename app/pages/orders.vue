@@ -1,0 +1,540 @@
+<script setup lang="ts">
+import type { ColumnType, TablePaginationConfig } from "ant-design-vue/es/table/interface";
+import {
+  ORDER_STATUSES,
+  type OrderForStatusChange,
+  type OrderStatus,
+} from "~/constants/orderStatuses";
+
+type OrderLineItem = {
+  key: string;
+  name: string;
+  quantity: number;
+  unitPrice: string;
+  subtotal: string;
+};
+
+type OrderRow = {
+  key: string;
+  id: string;
+  orderNumber: string;
+  status: string;
+  paymentStatus: string;
+  totalAmount: string;
+  createdAt: string;
+  customer: string;
+  cook: string;
+  itemsSummary: string;
+  lineItems: OrderLineItem[];
+};
+
+type ListMeta = {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+};
+
+type OrdersResponse = {
+  items: OrderRow[];
+  meta: ListMeta;
+};
+
+const { user, logout } = useAuth();
+const { fetchWithAuthRetry } = useAuthedApiFetch();
+const base = useApiBase();
+
+const filters = reactive({
+  page: 1,
+  limit: 20,
+  status: undefined as OrderStatus | undefined,
+  listAll: true,
+});
+
+const loading = ref(true);
+const error = ref("");
+const statusModalOpen = ref(false);
+const statusModalOrder = ref<OrderForStatusChange | null>(null);
+const data = ref<OrdersResponse>({
+  items: [],
+  meta: { page: 1, limit: 20, total: 0, totalPages: 1 },
+});
+
+const statusSelectOptions = [
+  { value: "", label: "Any status (respects list mode)" },
+  ...ORDER_STATUSES.map((s) => ({ value: s, label: s.replace(/_/g, " ") })),
+];
+
+function unwrapData<T extends Record<string, unknown>>(raw: unknown): T | null {
+  if (!raw || typeof raw !== "object") return null;
+  const obj = raw as Record<string, unknown>;
+  if (obj.data && typeof obj.data === "object") return obj.data as T;
+  return obj as T;
+}
+
+function toNumber(value: unknown, fallback: number): number {
+  const n = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+function formatMoney(value: unknown): string {
+  if (value == null || value === "") return "—";
+  const n = typeof value === "number" ? value : Number(value);
+  if (Number.isFinite(n)) {
+    return new Intl.NumberFormat(undefined, {
+      style: "currency",
+      currency: "KZT",
+      maximumFractionDigits: 2,
+    }).format(n);
+  }
+  return String(value);
+}
+
+function formatDate(value: unknown): string {
+  if (value == null) return "—";
+  const d =
+    typeof value === "string" || typeof value === "number"
+      ? new Date(value)
+      : value instanceof Date
+        ? value
+        : null;
+  if (!d || Number.isNaN(d.getTime())) return String(value);
+  return new Intl.DateTimeFormat(undefined, {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(d);
+}
+
+function readNestedUser(item: Record<string, unknown>): Record<string, unknown> | null {
+  const candidates = [
+    item.user,
+    item.customerUser,
+    item.customer,
+    item.client,
+  ];
+  for (const c of candidates) {
+    if (c && typeof c === "object" && !Array.isArray(c)) {
+      return c as Record<string, unknown>;
+    }
+  }
+  return null;
+}
+
+function pickCustomerLabel(item: Record<string, unknown>): string {
+  const u = readNestedUser(item);
+  if (u) {
+    const parts = [u.firstName, u.lastName].filter(
+      (x) => typeof x === "string" && x.trim(),
+    ) as string[];
+    if (parts.length) return parts.join(" ");
+    if (typeof u.name === "string" && u.name.trim()) return u.name.trim();
+    if (typeof u.phone === "string" && u.phone.trim()) return u.phone.trim();
+    if (typeof u.phoneNumber === "string" && u.phoneNumber.trim()) {
+      return u.phoneNumber.trim();
+    }
+  }
+  const phone =
+    item.customerPhone ?? item.phone ?? item.phoneNumber ?? item.contactPhone;
+  if (typeof phone === "string" && phone.trim()) return phone.trim();
+  return "—";
+}
+
+function pickCookLabel(item: Record<string, unknown>): string {
+  const cook = item.cook;
+  if (cook && typeof cook === "object" && !Array.isArray(cook)) {
+    const c = cook as Record<string, unknown>;
+    if (typeof c.businessName === "string" && c.businessName.trim()) {
+      return c.businessName.trim();
+    }
+    if (typeof c.chefName === "string" && c.chefName.trim()) return c.chefName.trim();
+    const chef = c.chef ?? c.user;
+    if (chef && typeof chef === "object") {
+      const ch = chef as Record<string, unknown>;
+      const parts = [ch.firstName, ch.lastName].filter(
+        (x) => typeof x === "string" && x.trim(),
+      ) as string[];
+      if (parts.length) return parts.join(" ");
+    }
+    const name = [c.firstName, c.lastName].filter(
+      (x) => typeof x === "string" && x.trim(),
+    ) as string[];
+    if (name.length) return name.join(" ");
+  }
+  if (typeof item.cookBusinessName === "string" && item.cookBusinessName.trim()) {
+    return item.cookBusinessName.trim();
+  }
+  if (typeof item.cookName === "string" && item.cookName.trim()) {
+    return item.cookName.trim();
+  }
+  const cookId = item.cookId;
+  return typeof cookId === "string" && cookId ? cookId : "—";
+}
+
+function readOrderLines(item: Record<string, unknown>): Record<string, unknown>[] {
+  const raw = item.items ?? item.orderItems ?? item.lines ?? item.dishes;
+  if (!Array.isArray(raw)) return [];
+  return raw.filter(
+    (row): row is Record<string, unknown> => row !== null && typeof row === "object",
+  );
+}
+
+function pickDishName(line: Record<string, unknown>): string {
+  const dish = line.dish;
+  if (dish && typeof dish === "object" && !Array.isArray(dish)) {
+    const d = dish as Record<string, unknown>;
+    const fromDish = d.name ?? d.title ?? d.dishName;
+    if (typeof fromDish === "string" && fromDish.trim()) return fromDish.trim();
+  }
+  const direct = line.name ?? line.title ?? line.dishName ?? line.productName;
+  if (typeof direct === "string" && direct.trim()) return direct.trim();
+  return "—";
+}
+
+function parseLineQuantity(line: Record<string, unknown>): number {
+  const q = line.quantity ?? line.qty ?? line.count ?? 1;
+  const n = typeof q === "number" ? q : Number(q);
+  return Number.isFinite(n) && n > 0 ? n : 1;
+}
+
+function parseLineUnitPrice(line: Record<string, unknown>): number | null {
+  const candidates = [line.price, line.unitPrice, line.unit_price, line.amount];
+  for (const c of candidates) {
+    const n = typeof c === "number" ? c : Number(c);
+    if (Number.isFinite(n)) return n;
+  }
+  const dish = line.dish;
+  if (dish && typeof dish === "object" && !Array.isArray(dish)) {
+    const d = dish as Record<string, unknown>;
+    const p = d.price ?? d.unitPrice;
+    const n = typeof p === "number" ? p : Number(p);
+    if (Number.isFinite(n)) return n;
+  }
+  return null;
+}
+
+function normalizeLineItems(item: Record<string, unknown>): OrderLineItem[] {
+  return readOrderLines(item).map((line, index) => {
+    const quantity = parseLineQuantity(line);
+    const unit = parseLineUnitPrice(line);
+    const subtotal = unit != null ? unit * quantity : null;
+    return {
+      key: String(line.id ?? line.orderItemId ?? index),
+      name: pickDishName(line),
+      quantity,
+      unitPrice: formatMoney(unit),
+      subtotal: formatMoney(subtotal),
+    };
+  });
+}
+
+function pickItemsSummary(lines: OrderLineItem[]): string {
+  if (lines.length === 0) return "—";
+  const label = lines[0]?.name ?? "";
+  const n = lines.length;
+  if (!label || label === "—") return `${n} item${n === 1 ? "" : "s"}`;
+  return n > 1 ? `${label} (+${n - 1})` : label;
+}
+
+function normalizeOrderRow(item: Record<string, unknown>): OrderRow {
+  const id = String(item.id ?? item.orderId ?? "");
+  const orderNumber = String(item.orderNumber ?? item.number ?? id ?? "—");
+  const lineItems = normalizeLineItems(item);
+  return {
+    key: id || orderNumber,
+    id: id || orderNumber,
+    orderNumber,
+    status: String(item.status ?? "—"),
+    paymentStatus: String(item.paymentStatus ?? item.payment_status ?? "—"),
+    totalAmount: formatMoney(item.totalAmount ?? item.total ?? item.amount),
+    createdAt: formatDate(item.createdAt ?? item.created_at),
+    customer: pickCustomerLabel(item),
+    cook: pickCookLabel(item),
+    itemsSummary: pickItemsSummary(lineItems),
+    lineItems,
+  };
+}
+
+function normalizeListMeta(rawMeta: unknown): ListMeta {
+  if (!rawMeta || typeof rawMeta !== "object") {
+    return {
+      page: filters.page,
+      limit: filters.limit,
+      total: 0,
+      totalPages: 1,
+    };
+  }
+  const meta = rawMeta as Record<string, unknown>;
+  return {
+    page: toNumber(meta.page, filters.page),
+    limit: toNumber(meta.limit, filters.limit),
+    total: toNumber(meta.total, 0),
+    totalPages: Math.max(1, toNumber(meta.totalPages, 1)),
+  };
+}
+
+function buildQuery(): Record<string, string | number | boolean> {
+  const q: Record<string, string | number | boolean> = {
+    page: filters.page,
+    limit: filters.limit,
+  };
+  if (filters.status) {
+    q.status = filters.status;
+  }
+  if (filters.listAll) {
+    q.listAll = true;
+  }
+  return q;
+}
+
+async function loadOrders() {
+  loading.value = true;
+  error.value = "";
+  try {
+    const url = `${base.value}/api/v1/crm/orders`;
+    const res = await fetchWithAuthRetry<unknown>(url, {
+      method: "GET",
+      query: buildQuery(),
+    });
+    const payload = unwrapData<Record<string, unknown>>(res) ?? {};
+    const itemsRaw = Array.isArray(payload.items) ? payload.items : [];
+    data.value = {
+      items: itemsRaw
+        .filter(
+          (row): row is Record<string, unknown> =>
+            row !== null && typeof row === "object",
+        )
+        .map((row) => normalizeOrderRow(row)),
+      meta: normalizeListMeta(payload.meta),
+    };
+    filters.page = data.value.meta.page;
+    filters.limit = data.value.meta.limit;
+  } catch (e) {
+    error.value = e instanceof Error ? e.message : "Could not load orders.";
+    data.value = {
+      items: [],
+      meta: {
+        page: filters.page,
+        limit: filters.limit,
+        total: 0,
+        totalPages: 1,
+      },
+    };
+  } finally {
+    loading.value = false;
+  }
+}
+
+const columns: ColumnType<OrderRow>[] = [
+  { title: "Order #", dataIndex: "orderNumber", key: "orderNumber", width: 120 },
+  { title: "Status", dataIndex: "status", key: "status", width: 160 },
+  { title: "Payment", dataIndex: "paymentStatus", key: "paymentStatus", width: 120 },
+  {
+    title: "Total",
+    dataIndex: "totalAmount",
+    key: "totalAmount",
+    align: "right",
+    width: 120,
+  },
+  { title: "Created", dataIndex: "createdAt", key: "createdAt", width: 170 },
+  { title: "Customer", dataIndex: "customer", key: "customer", ellipsis: true },
+  { title: "Cook", dataIndex: "cook", key: "cook", ellipsis: true },
+  {
+    title: "Items",
+    dataIndex: "itemsSummary",
+    key: "itemsSummary",
+    ellipsis: true,
+  },
+  {
+    title: "",
+    key: "actions",
+    fixed: "right",
+    width: 56,
+    align: "center",
+  },
+];
+
+const lineItemColumns: ColumnType<OrderLineItem>[] = [
+  { title: "Dish", dataIndex: "name", key: "name", ellipsis: true },
+  {
+    title: "Qty",
+    dataIndex: "quantity",
+    key: "quantity",
+    width: 72,
+    align: "right",
+  },
+  {
+    title: "Unit price",
+    dataIndex: "unitPrice",
+    key: "unitPrice",
+    width: 120,
+    align: "right",
+  },
+  {
+    title: "Subtotal",
+    dataIndex: "subtotal",
+    key: "subtotal",
+    width: 120,
+    align: "right",
+  },
+];
+
+const tableScrollX = 1220;
+
+const expandable = {
+  expandRowByClick: true,
+  columnWidth: 48,
+};
+
+function openStatusModal(record: OrderRow) {
+  statusModalOrder.value = {
+    id: record.id,
+    orderNumber: record.orderNumber,
+    status: record.status,
+  };
+  statusModalOpen.value = true;
+}
+
+function onStatusChangeSuccess() {
+  void loadOrders();
+}
+
+const pagination = computed<TablePaginationConfig>(() => ({
+  current: filters.page,
+  pageSize: filters.limit,
+  total: data.value.meta.total,
+  showSizeChanger: true,
+  pageSizeOptions: ["10", "20", "50", "100"],
+  showTotal: (total: number) => `Total ${total} orders`,
+}));
+
+function handleTableChange(pag: TablePaginationConfig) {
+  const nextPage = pag.current ?? filters.page;
+  const nextSize = pag.pageSize ?? filters.limit;
+  if (nextSize !== filters.limit) {
+    filters.limit = nextSize;
+    filters.page = 1;
+    void loadOrders();
+    return;
+  }
+  if (nextPage !== filters.page) {
+    filters.page = nextPage;
+    void loadOrders();
+  }
+}
+
+const statusFilterModel = computed({
+  get: () => (filters.status ?? "") as string,
+  set: (v: string | number | null | undefined) => {
+    const raw = v === null || v === undefined ? "" : String(v);
+    filters.status = ORDER_STATUSES.includes(raw as OrderStatus)
+      ? (raw as OrderStatus)
+      : undefined;
+  },
+});
+
+function applyFilters() {
+  filters.page = 1;
+  void loadOrders();
+}
+
+onMounted(() => {
+  void loadOrders();
+});
+</script>
+
+<template>
+  <div
+    class="rounded-t-3xl min-h-[calc(100vh-3.25rem)] bg-white px-4 py-6 pb-12 font-sans text-neutral-900 sm:px-6 md:px-8">
+    <header class="mb-6 flex flex-wrap items-start justify-between gap-4">
+      <div>
+        <h1 class="text-2xl font-semibold text-neutral-900">Orders</h1>
+        <p class="mt-1 text-sm text-neutral-500">
+          Signed in as
+          {{ user?.firstName ?? "…" }}
+          <span v-if="user?.role" class="text-neutral-400">({{ user.role }})</span>
+        </p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button type="button"
+          class="cursor-pointer rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-sm text-primary transition hover:border-primary/40 hover:bg-primary/5"
+          :disabled="loading" @click="loadOrders">
+          Refresh
+        </button>
+        <button type="button"
+          class="cursor-pointer rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-sm text-primary transition hover:border-primary/40 hover:bg-primary/5"
+          @click="logout">
+          Sign out
+        </button>
+      </div>
+    </header>
+
+    <p v-if="error" class="mb-4 text-sm text-red-600">
+      {{ error }}
+    </p>
+
+    <div class="mb-4 flex flex-wrap items-center gap-4">
+      <div class="flex min-w-[220px] flex-1 flex-col gap-1 sm:max-w-xs">
+        <span class="text-xs font-medium text-neutral-500">Status</span>
+        <a-select v-model:value="statusFilterModel" :options="statusSelectOptions" class="w-full"
+          placeholder="Filter by status" allow-clear @change="applyFilters" />
+      </div>
+      <div class="flex items-center gap-2 pt-5">
+        <a-switch v-model:checked="filters.listAll" @change="applyFilters" />
+        <span class="text-sm text-neutral-700">List all statuses</span>
+      </div>
+    </div>
+
+    <a-table
+      size="middle"
+      :columns="columns"
+      :data-source="data.items"
+      :loading="loading"
+      :pagination="pagination"
+      :scroll="{ x: tableScrollX }"
+      :expandable="expandable"
+      @change="handleTableChange"
+    >
+      <template #expandedRowRender="{ record }">
+        <div class="py-1 pl-12 pr-4">
+          <a-table
+            v-if="(record as OrderRow).lineItems.length"
+            size="small"
+            :columns="lineItemColumns"
+            :data-source="(record as OrderRow).lineItems"
+            :pagination="false"
+            row-key="key"
+          />
+          <p v-else class="m-0 py-2 text-sm text-neutral-500">No line items</p>
+        </div>
+      </template>
+      <template #bodyCell="{ column, record }">
+        <template v-if="column.key === 'status'">
+          <a-tag color="processing">{{ record.status }}</a-tag>
+        </template>
+        <template v-else-if="column.key === 'paymentStatus'">
+          <a-tag>{{ record.paymentStatus }}</a-tag>
+        </template>
+        <template v-else-if="column.key === 'actions'">
+          <button
+            type="button"
+            class="inline-flex size-8 cursor-pointer items-center justify-center rounded-lg border border-transparent text-neutral-500 transition hover:border-neutral-200 hover:bg-neutral-50 hover:text-primary"
+            aria-label="Change order status"
+            @click.stop="openStatusModal(record as OrderRow)"
+          >
+            <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round"
+                d="M11 4H6a2 2 0 00-2 2v12a2 2 0 002 2h12a2 2 0 002-2v-5M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z" />
+            </svg>
+          </button>
+        </template>
+      </template>
+    </a-table>
+
+    <OrderStatusChangeModal
+      v-model:open="statusModalOpen"
+      :order="statusModalOrder"
+      @success="onStatusChangeSuccess"
+    />
+  </div>
+</template>

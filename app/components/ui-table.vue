@@ -1,0 +1,156 @@
+<script setup lang="ts" generic="T extends Record<string, unknown>">
+export type UiTableColumn<T> = {
+  key: string;
+  label: string;
+  headerClass?: string;
+  cellClass?: string;
+  align?: "left" | "center" | "right";
+  value?: (row: T) => unknown;
+};
+
+const props = withDefaults(
+  defineProps<{
+    columns: UiTableColumn<T>[];
+    rows: T[];
+    loading?: boolean;
+    emptyText?: string;
+    rowKey?: (row: T, index: number) => string | number;
+    page?: number;
+    totalPages?: number;
+    total?: number;
+    showPagination?: boolean;
+  }>(),
+  {
+    loading: false,
+    emptyText: "No rows found.",
+    page: 1,
+    totalPages: 1,
+    total: 0,
+    showPagination: true,
+  },
+);
+
+const emit = defineEmits<{
+  "update:page": [page: number];
+}>();
+
+function alignClass(align?: UiTableColumn<T>["align"]) {
+  if (align === "center") return "text-center";
+  if (align === "right") return "text-right";
+  return "text-left";
+}
+
+function cellValue(row: T, col: UiTableColumn<T>) {
+  return col.value ? col.value(row) : row[col.key];
+}
+
+function fallbackDisplay(value: unknown) {
+  if (value === null || value === undefined) return "—";
+  if (typeof value === "string" && !value.trim()) return "—";
+  return String(value);
+}
+
+const canGoPrev = computed(() => props.page > 1);
+const canGoNext = computed(() => props.page < props.totalPages);
+
+function setPage(next: number) {
+  const clamped = Math.min(Math.max(next, 1), Math.max(props.totalPages, 1));
+  if (clamped === props.page) return;
+  emit("update:page", clamped);
+}
+</script>
+
+<template>
+  <div class="overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-sm">
+    <div class="overflow-x-auto">
+      <table class="w-full border-collapse text-sm">
+        <thead>
+          <tr>
+            <th
+              v-for="col in columns"
+              :key="col.key"
+              class="border-b border-neutral-200 px-4 py-3 font-medium text-neutral-500"
+              :class="[alignClass(col.align), col.headerClass]"
+            >
+              {{ col.label }}
+            </th>
+          </tr>
+        </thead>
+
+        <tbody>
+          <tr v-if="loading">
+            <td
+              :colspan="columns.length"
+              class="px-4 py-6 text-center text-sm text-neutral-500"
+            >
+              Loading...
+            </td>
+          </tr>
+
+          <template v-else>
+            <tr v-if="!rows.length">
+              <td
+                :colspan="columns.length"
+                class="px-4 py-6 text-center text-sm text-neutral-500"
+              >
+                <slot name="empty">
+                  {{ emptyText }}
+                </slot>
+              </td>
+            </tr>
+
+            <tr
+              v-for="(row, rowIndex) in rows"
+              v-else
+              :key="rowKey ? rowKey(row, rowIndex) : rowIndex"
+              class="border-b border-neutral-100 last:border-b-0"
+            >
+              <td
+                v-for="col in columns"
+                :key="col.key"
+                class="px-4 py-3 align-top"
+                :class="[alignClass(col.align), col.cellClass]"
+              >
+                <slot
+                  :name="`cell-${col.key}`"
+                  :row="row"
+                  :value="cellValue(row, col)"
+                >
+                  {{ fallbackDisplay(cellValue(row, col)) }}
+                </slot>
+              </td>
+            </tr>
+          </template>
+        </tbody>
+      </table>
+    </div>
+
+    <footer
+      v-if="showPagination && !loading"
+      class="flex flex-wrap items-center justify-between gap-3 border-t border-neutral-200 px-4 py-3 text-xs text-neutral-500"
+    >
+      <p class="m-0">
+        Page {{ page }} of {{ totalPages }}
+        <span v-if="total > 0">({{ total }} total)</span>
+      </p>
+      <div class="flex items-center gap-2">
+        <button
+          type="button"
+          class="cursor-pointer rounded-md border border-neutral-300 bg-white px-2.5 py-1 text-xs text-neutral-700 transition hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-50"
+          :disabled="!canGoPrev"
+          @click="setPage(page - 1)"
+        >
+          Prev
+        </button>
+        <button
+          type="button"
+          class="cursor-pointer rounded-md border border-neutral-300 bg-white px-2.5 py-1 text-xs text-neutral-700 transition hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-50"
+          :disabled="!canGoNext"
+          @click="setPage(page + 1)"
+        >
+          Next
+        </button>
+      </div>
+    </footer>
+  </div>
+</template>
