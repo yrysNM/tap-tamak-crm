@@ -5,6 +5,7 @@ import {
   type OrderForStatusChange,
   type OrderStatus,
 } from "~/constants/orderStatuses";
+import type { OrderForPaymentStatusChange } from "~/constants/paymentStatuses";
 
 type OrderLineItem = {
   key: string;
@@ -23,7 +24,13 @@ type OrderRow = {
   totalAmount: string;
   createdAt: string;
   customer: string;
+  customerPhone: string;
+  deliveryAddress: string;
   cook: string;
+  cookPhone: string;
+  prepTimeSummary: string;
+  // prepTimeDelta: string;
+  prepTimeDeltaClass: string;
   itemsSummary: string;
   lineItems: OrderLineItem[];
 };
@@ -55,6 +62,8 @@ const loading = ref(true);
 const error = ref("");
 const statusModalOpen = ref(false);
 const statusModalOrder = ref<OrderForStatusChange | null>(null);
+const paymentModalOpen = ref(false);
+const paymentModalOrder = ref<OrderForPaymentStatusChange | null>(null);
 const data = ref<OrdersResponse>({
   items: [],
   meta: { page: 1, limit: 20, total: 0, totalPages: 1 },
@@ -90,6 +99,135 @@ function formatMoney(value: unknown): string {
   return String(value);
 }
 
+function formatCookingMinutes(minutes: number): string {
+  if (!Number.isFinite(minutes) || minutes <= 0) return "—";
+  if (minutes < 60) return `${Math.round(minutes)} min`;
+  const h = Math.floor(minutes / 60);
+  const m = Math.round(minutes % 60);
+  return m > 0 ? `${h}h ${m}m` : `${h}h`;
+}
+
+function pickPreparationTimeMinutes(item: Record<string, unknown>): number | null {
+  const raw = item.preparationTimeMinutes ?? item.preparation_time_minutes;
+  const n = typeof raw === "number" ? raw : Number(raw);
+  if (!Number.isFinite(n) || n <= 0) return null;
+  return Math.round(n);
+}
+
+function pickLineCookingMinutes(line: Record<string, unknown>): number | null {
+  const dish = line.dish;
+  if (dish && typeof dish === "object" && !Array.isArray(dish)) {
+    const raw =
+      (dish as Record<string, unknown>).cookingTime ??
+      (dish as Record<string, unknown>).cooking_time;
+    const n = typeof raw === "number" ? raw : Number(raw);
+    if (Number.isFinite(n) && n > 0) return Math.round(n);
+  }
+  const direct = line.cookingTime ?? line.cooking_time;
+  const n = typeof direct === "number" ? direct : Number(direct);
+  if (Number.isFinite(n) && n > 0) return Math.round(n);
+  return null;
+}
+
+/** Sum of dish cookingTime across order lines (× quantity per line). */
+function computeMenuPreparationMinutes(item: Record<string, unknown>): number | null {
+  let total = 0;
+  let found = false;
+  for (const line of readOrderLines(item)) {
+    const minutes = pickLineCookingMinutes(line);
+    if (minutes == null) continue;
+    found = true;
+    total += minutes * parseLineQuantity(line);
+  }
+  return found ? total : null;
+}
+
+function formatPrepMinutesShort(minutes: number | null): string {
+  if (minutes == null) return "—";
+  return formatCookingMinutes(minutes);
+}
+
+function parseIsoDate(value: unknown): Date | null {
+  if (value == null) return null;
+  const d =
+    typeof value === "string" || typeof value === "number"
+      ? new Date(value)
+      : value instanceof Date
+        ? value
+        : null;
+  if (!d || Number.isNaN(d.getTime())) return null;
+  return d;
+}
+
+function minutesBetween(start: Date, end: Date): number {
+  return Math.max(0, Math.round((end.getTime() - start.getTime()) / 60000));
+}
+
+const ACTIVE_COOKING_STATUSES = new Set(["COOKING", "PREPARING"]);
+
+function computeActualCookingMinutes(
+  item: Record<string, unknown>,
+  status: string,
+): number | null {
+  const normalized = status.toUpperCase();
+  const started =
+    parseIsoDate(item.cookingStartedAt ?? item.cooking_started_at) ??
+    (ACTIVE_COOKING_STATUSES.has(normalized)
+      ? parseIsoDate(item.updatedAt ?? item.updated_at)
+      : null);
+  if (!started) return null;
+
+  const ready = parseIsoDate(item.readyAt ?? item.ready_at);
+  const end =
+    ready ??
+    (ACTIVE_COOKING_STATUSES.has(normalized) ? new Date() : null);
+  if (!end) return null;
+
+  return minutesBetween(started, end);
+}
+
+function formatPrepDelta(delta: number): { label: string; className: string } {
+  if (!Number.isFinite(delta)) {
+    return { label: "—", className: "text-neutral-400" };
+  }
+  if (delta === 0) {
+    return { label: "On time", className: "text-emerald-600" };
+  }
+  const sign = delta > 0 ? "+" : "";
+  const label = `${sign}${delta} min`;
+  if (delta > 0) {
+    return { label, className: "text-red-600" };
+  }
+  return { label, className: "text-emerald-600" };
+}
+
+function buildPrepTimeFields(
+  item: Record<string, unknown>,
+  status: string,
+): Pick<OrderRow, "prepTimeSummary" | "prepTimeDeltaClass"> {
+  const cookInputMinutes = pickPreparationTimeMinutes(item);
+  const menuMinutes = computeMenuPreparationMinutes(item);
+  const prepTimeSummary = `Cook time: ${formatPrepMinutesShort(cookInputMinutes)}, Menu time: ${formatPrepMinutesShort(menuMinutes)}`;
+
+  const actualMinutes = computeActualCookingMinutes(item, status);
+  if (cookInputMinutes == null || actualMinutes == null) {
+    return {
+      prepTimeSummary,
+      // prepTimeDelta: "Δ —",
+      prepTimeDeltaClass: "text-neutral-400",
+    };
+  }
+
+  const { label, className } = formatPrepDelta(
+    actualMinutes - cookInputMinutes,
+  );
+  return {
+    prepTimeSummary,
+    // prepTimeDelta: `Δ ${label}`,
+    prepTimeDeltaClass: className,
+  };
+}
+
 function formatDate(value: unknown): string {
   if (value == null) return "—";
   const d =
@@ -118,6 +256,80 @@ function readNestedUser(item: Record<string, unknown>): Record<string, unknown> 
     }
   }
   return null;
+}
+
+function pickPhone(value: unknown): string | null {
+  if (typeof value === "string" && value.trim()) return value.trim();
+  return null;
+}
+
+function pickPhoneFromUser(u: Record<string, unknown> | null): string {
+  if (!u) return "—";
+  return (
+    pickPhone(u.phone) ??
+    pickPhone(u.phoneNumber) ??
+    "—"
+  );
+}
+
+function pickCustomerPhone(item: Record<string, unknown>): string {
+  const fromUser = pickPhoneFromUser(readNestedUser(item));
+  if (fromUser !== "—") return fromUser;
+  return (
+    pickPhone(item.customerPhone) ??
+    pickPhone(item.phone) ??
+    pickPhone(item.phoneNumber) ??
+    pickPhone(item.contactPhone) ??
+    "—"
+  );
+}
+
+function pickTextField(item: Record<string, unknown>, ...keys: string[]): string | null {
+  for (const key of keys) {
+    const v = item[key];
+    if (typeof v === "string" && v.trim()) return v.trim();
+  }
+  return null;
+}
+
+function pickDeliveryAddress(item: Record<string, unknown>): string {
+  const main =
+    pickTextField(item, "deliveryAddress", "delivery_address", "addressLine", "address") ??
+    "";
+  const parts: string[] = [];
+  if (main) parts.push(main);
+
+  const detailLabels: { label: string; keys: string[] }[] = [
+    { label: "Entrance", keys: ["entrance"] },
+    { label: "Intercom", keys: ["intercom"] },
+    { label: "Floor", keys: ["floor"] },
+    { label: "Apt", keys: ["apartment", "apt"] },
+  ];
+  const details = detailLabels
+    .map(({ label, keys }) => {
+      const value = pickTextField(item, ...keys);
+      return value ? `${label}: ${value}` : null;
+    })
+    .filter((x): x is string => x != null);
+
+  if (details.length) parts.push(details.join(", "));
+  if (parts.length === 0) return "—";
+  return parts.join(" · ");
+}
+
+function pickCookPhone(item: Record<string, unknown>): string {
+  const cook = item.cook;
+  if (cook && typeof cook === "object" && !Array.isArray(cook)) {
+    const c = cook as Record<string, unknown>;
+    const fromCook = pickPhone(c.phone) ?? pickPhone(c.phoneNumber);
+    if (fromCook) return fromCook;
+    const chef = c.chef ?? c.user;
+    if (chef && typeof chef === "object" && !Array.isArray(chef)) {
+      const fromChef = pickPhoneFromUser(chef as Record<string, unknown>);
+      if (fromChef !== "—") return fromChef;
+    }
+  }
+  return pickPhone(item.cookPhone) ?? "—";
 }
 
 function pickCustomerLabel(item: Record<string, unknown>): string {
@@ -239,16 +451,22 @@ function normalizeOrderRow(item: Record<string, unknown>): OrderRow {
   const id = String(item.id ?? item.orderId ?? "");
   const orderNumber = String(item.orderNumber ?? item.number ?? id ?? "—");
   const lineItems = normalizeLineItems(item);
+  const status = String(item.status ?? "—");
+  const prepTime = buildPrepTimeFields(item, status);
   return {
     key: id || orderNumber,
     id: id || orderNumber,
     orderNumber,
-    status: String(item.status ?? "—"),
+    status,
     paymentStatus: String(item.paymentStatus ?? item.payment_status ?? "—"),
     totalAmount: formatMoney(item.totalAmount ?? item.total ?? item.amount),
     createdAt: formatDate(item.createdAt ?? item.created_at),
     customer: pickCustomerLabel(item),
+    customerPhone: pickCustomerPhone(item),
+    deliveryAddress: pickDeliveryAddress(item),
     cook: pickCookLabel(item),
+    cookPhone: pickCookPhone(item),
+    ...prepTime,
     itemsSummary: pickItemsSummary(lineItems),
     lineItems,
   };
@@ -337,7 +555,31 @@ const columns: ColumnType<OrderRow>[] = [
   },
   { title: "Created", dataIndex: "createdAt", key: "createdAt", width: 170 },
   { title: "Customer", dataIndex: "customer", key: "customer", ellipsis: true },
+  {
+    title: "Customer phone",
+    dataIndex: "customerPhone",
+    key: "customerPhone",
+    width: 140,
+  },
+  {
+    title: "Delivery address",
+    dataIndex: "deliveryAddress",
+    key: "deliveryAddress",
+    ellipsis: true,
+    width: 220,
+  },
   { title: "Cook", dataIndex: "cook", key: "cook", ellipsis: true },
+  {
+    title: "Cook phone",
+    dataIndex: "cookPhone",
+    key: "cookPhone",
+    width: 140,
+  },
+  {
+    title: "Prep time",
+    key: "prepTime",
+    width: 220,
+  },
   {
     title: "Items",
     dataIndex: "itemsSummary",
@@ -348,7 +590,7 @@ const columns: ColumnType<OrderRow>[] = [
     title: "",
     key: "actions",
     fixed: "right",
-    width: 56,
+    width: 96,
     align: "center",
   },
 ];
@@ -378,7 +620,7 @@ const lineItemColumns: ColumnType<OrderLineItem>[] = [
   },
 ];
 
-const tableScrollX = 1220;
+const tableScrollX = 1970;
 
 const expandable = {
   expandRowByClick: true,
@@ -394,7 +636,20 @@ function openStatusModal(record: OrderRow) {
   statusModalOpen.value = true;
 }
 
+function openPaymentModal(record: OrderRow) {
+  paymentModalOrder.value = {
+    id: record.id,
+    orderNumber: record.orderNumber,
+    paymentStatus: record.paymentStatus,
+  };
+  paymentModalOpen.value = true;
+}
+
 function onStatusChangeSuccess() {
+  void loadOrders();
+}
+
+function onPaymentChangeSuccess() {
   void loadOrders();
 }
 
@@ -484,26 +739,17 @@ onMounted(() => {
       </div>
     </div>
 
-    <a-table
-      size="middle"
-      :columns="columns"
-      :data-source="data.items"
-      :loading="loading"
-      :pagination="pagination"
-      :scroll="{ x: tableScrollX }"
-      :expandable="expandable"
-      @change="handleTableChange"
-    >
+    <a-table size="middle" :columns="columns" :data-source="data.items" :loading="loading" :pagination="pagination"
+      :scroll="{ x: tableScrollX }" :expandable="expandable" @change="handleTableChange">
       <template #expandedRowRender="{ record }">
         <div class="py-1 pl-12 pr-4">
-          <a-table
-            v-if="(record as OrderRow).lineItems.length"
-            size="small"
-            :columns="lineItemColumns"
-            :data-source="(record as OrderRow).lineItems"
-            :pagination="false"
-            row-key="key"
-          />
+          <p v-if="(record as OrderRow).deliveryAddress && (record as OrderRow).deliveryAddress !== '—'"
+            class="mb-3 text-sm text-neutral-700">
+            <span class="font-medium text-neutral-900">Delivery:</span>
+            {{ (record as OrderRow).deliveryAddress }}
+          </p>
+          <a-table v-if="(record as OrderRow).lineItems.length" size="small" :columns="lineItemColumns"
+            :data-source="(record as OrderRow).lineItems" :pagination="false" row-key="key" />
           <p v-else class="m-0 py-2 text-sm text-neutral-500">No line items</p>
         </div>
       </template>
@@ -514,27 +760,41 @@ onMounted(() => {
         <template v-else-if="column.key === 'paymentStatus'">
           <a-tag>{{ record.paymentStatus }}</a-tag>
         </template>
+        <template v-else-if="column.key === 'prepTime'">
+          <div class="flex flex-col gap-0.5 text-xs leading-tight">
+            <span class="text-neutral-800">{{ (record as OrderRow).prepTimeSummary }}</span>
+            <!-- <span :class="(record as OrderRow).prepTimeDeltaClass">
+              {{ (record as OrderRow).prepTimeDelta }}
+            </span> -->
+          </div>
+        </template>
         <template v-else-if="column.key === 'actions'">
-          <button
-            type="button"
-            class="inline-flex size-8 cursor-pointer items-center justify-center rounded-lg border border-transparent text-neutral-500 transition hover:border-neutral-200 hover:bg-neutral-50 hover:text-primary"
-            aria-label="Change order status"
-            @click.stop="openStatusModal(record as OrderRow)"
-          >
-            <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-              aria-hidden="true">
-              <path stroke-linecap="round" stroke-linejoin="round"
-                d="M11 4H6a2 2 0 00-2 2v12a2 2 0 002 2h12a2 2 0 002-2v-5M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z" />
-            </svg>
-          </button>
+          <div class="inline-flex items-center gap-0.5">
+            <button type="button"
+              class="inline-flex size-8 cursor-pointer items-center justify-center rounded-lg border border-transparent text-neutral-500 transition hover:border-neutral-200 hover:bg-neutral-50 hover:text-primary"
+              aria-label="Change order status" @click.stop="openStatusModal(record as OrderRow)">
+              <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round"
+                  d="M11 4H6a2 2 0 00-2 2v12a2 2 0 002 2h12a2 2 0 002-2v-5M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z" />
+              </svg>
+            </button>
+            <button type="button"
+              class="inline-flex size-8 cursor-pointer items-center justify-center rounded-lg border border-transparent text-neutral-500 transition hover:border-neutral-200 hover:bg-neutral-50 hover:text-primary"
+              aria-label="Change payment status" @click.stop="openPaymentModal(record as OrderRow)">
+              <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round"
+                  d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />
+              </svg>
+            </button>
+          </div>
         </template>
       </template>
     </a-table>
 
-    <OrderStatusChangeModal
-      v-model:open="statusModalOpen"
-      :order="statusModalOrder"
-      @success="onStatusChangeSuccess"
-    />
+    <OrderStatusChangeModal v-model:open="statusModalOpen" :order="statusModalOrder" @success="onStatusChangeSuccess" />
+    <OrderPaymentStatusChangeModal v-model:open="paymentModalOpen" :order="paymentModalOrder"
+      @success="onPaymentChangeSuccess" />
   </div>
 </template>

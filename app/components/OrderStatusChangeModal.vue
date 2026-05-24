@@ -29,6 +29,18 @@ const selectedStatus = ref<OrderStatus>("PENDING");
 const saving = ref(false);
 const error = ref("");
 
+const statusConfirmTitle = computed(() => {
+  if (!props.order) return "Change order status?";
+  const from = formatOrderStatusLabel(props.order.status);
+  const to = formatOrderStatusLabel(selectedStatus.value);
+  return `Change status from "${from}" to "${to}"?`;
+});
+
+const statusConfirmDescription = computed(() => {
+  if (!props.order) return undefined;
+  return `Order #${props.order.orderNumber}`;
+});
+
 const modalOpen = computed({
   get: () => props.open,
   set: (value: boolean) => emit("update:open", value),
@@ -81,8 +93,12 @@ async function handleSubmit() {
 </script>
 
 <template>
-  <a-modal v-model:open="modalOpen" title="Change order status" ok-text="Save" cancel-text="Cancel"
-    :confirm-loading="saving" :destroy-on-close="true" @ok="handleSubmit" @cancel="close">
+  <a-modal
+    v-model:open="modalOpen"
+    title="Change order status"
+    :destroy-on-close="true"
+    @cancel="close"
+  >
     <p v-if="order" class="mb-4 text-sm text-neutral-600">
       Order <span class="font-medium text-neutral-900">#{{ order.orderNumber }}</span>
       <span class="text-neutral-400"> · </span>
@@ -97,5 +113,21 @@ async function handleSubmit() {
           placeholder="Select status" />
       </a-form-item>
     </a-form>
+
+    <template #footer>
+      <a-button :disabled="saving" @click="close">Cancel</a-button>
+      <a-popconfirm
+        :title="statusConfirmTitle"
+        :description="statusConfirmDescription"
+        ok-text="Confirm"
+        cancel-text="Cancel"
+        :disabled="!order || saving"
+        @confirm="handleSubmit"
+      >
+        <a-button type="primary" :loading="saving" :disabled="!order">
+          Save
+        </a-button>
+      </a-popconfirm>
+    </template>
   </a-modal>
 </template>
