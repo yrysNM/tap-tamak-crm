@@ -755,7 +755,9 @@ onMounted(() => {
       </template>
       <template #bodyCell="{ column, record }">
         <template v-if="column.key === 'status'">
-          <a-tag color="processing">{{ record.status }}</a-tag>
+          <a-tag
+            :color="record.status === 'CANCELLED' ? 'danger' : record.status === 'CONFIRMED' ? 'success' : 'default'">{{
+              record.status }}</a-tag>
         </template>
         <template v-else-if="column.key === 'paymentStatus'">
           <a-tag>{{ record.paymentStatus }}</a-tag>
