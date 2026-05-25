@@ -1,7 +1,7 @@
 <script setup lang="ts">
 const route = useRoute();
 
-/** Figma asset: TapTamak logo (MCP CDN; refresh from design if expired). */
+/** Figma asset: TapTamaq logo (MCP CDN; refresh from design if expired). */
 const logoSrc =
   "https://www.figma.com/api/mcp/asset/ae87050c-3a10-4f97-8116-e1f2a1f3076a";
 
@@ -44,7 +44,7 @@ function isActive(path: string) {
         </div>
         <div class="min-w-0 pt-0.5">
           <p class="text-[17px] font-bold leading-tight tracking-tight text-[#2f2f2f]">
-            TapTamak Admin
+            TapTamaq Admin
           </p>
           <p class="mt-0.5 text-[11px] leading-snug text-[#777]">
             Tap Tamak CRM console

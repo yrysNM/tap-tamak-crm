@@ -1,84 +1,60 @@
 <script setup lang="ts">
+type PlatformStats = {
+  totalUsers: number;
+  totalCooks: number;
+  approvedCooks: number;
+  pendingVerifications: number;
+  totalOrders: number;
+  ordersToday: number;
+  awaitingPaymentOrders: number;
+  revenueTotal: number;
+  revenueToday: number;
+  recentOrders: Array<{
+    id: string;
+    orderNumber: string;
+    status: string;
+    totalAmount: number;
+    createdAt: string;
+    cookName: string;
+    customerName: string;
+  }>;
+};
+
 type Submission = {
   id: string;
   tranid: string;
-  formid: string | null;
-  payload: Record<string, string>;
   receivedAt: string;
+  payload: Record<string, string>;
 };
 
 type ListResponse = {
   items: Submission[];
-  page: number;
-  limit: number;
   total: number;
-  totalPages: number;
 };
 
-/** Resolve payload value by preferred keys, case-insensitive (Tilda often sends Name, Email, Comments). */
-function payloadPick(p: Record<string, string>, candidates: string[]): string {
-  const entries = Object.entries(p);
-  for (const want of candidates) {
-    const w = want.toLowerCase();
-    const hit = entries.find(([k]) => k.toLowerCase() === w);
-    if (hit?.[1]?.trim()) return hit[1].trim();
-  }
-  for (const want of candidates) {
-    const hit = entries.find(([k]) =>
-      k.toLowerCase().includes(want.toLowerCase()),
-    );
-    if (hit?.[1]?.trim()) return hit[1].trim();
-  }
-  return "";
+const { user } = useAuth();
+const { fetchWithAuthRetry } = useAuthedApiFetch();
+const base = useApiBase();
+
+const loading = ref(true);
+const error = ref("");
+const stats = ref<PlatformStats | null>(null);
+const leads = ref<Submission[]>([]);
+
+function unwrapData<T>(raw: unknown): T | null {
+  if (!raw || typeof raw !== "object") return null;
+  const obj = raw as Record<string, unknown>;
+  if (obj.data && typeof obj.data === "object") return obj.data as T;
+  return obj as T;
 }
 
-function rowEmail(row: Submission) {
-  return payloadPick(row.payload, [
-    "email",
-    "Email",
-    "E-mail",
-    "Почта",
-    "Электрондық пошта",
-  ]);
+function formatMoney(value: number): string {
+  return new Intl.NumberFormat(undefined, {
+    style: "currency",
+    currency: "KZT",
+    maximumFractionDigits: 0,
+  }).format(value);
 }
-
-function rowName(row: Submission) {
-  return payloadPick(row.payload, [
-    "name",
-    "Name",
-    "Аты-жөні",
-    "Аты-жөніңіз",
-    "ФИО",
-  ]);
-}
-
-function rowPhone(row: Submission) {
-  return payloadPick(row.payload, ["phone", "Phone", "Телефон"]);
-}
-
-/** Free-text / notes from Tilda export (`sub.csv`) or webhook. */
-function rowMessage(row: Submission) {
-  return payloadPick(row.payload, [
-    "textarea",
-    "note",
-    "input",
-    "Comments",
-    "Comment",
-    "Message",
-    "Text",
-    "Пікір",
-    "Сіздің пікіріңіз",
-  ]);
-}
-
-const { user, logout } = useAuth();
-
-const { data, pending, error, refresh } = await useAuthedFetch<ListResponse>(
-  "/api/submissions",
-  {
-    query: { page: 1, limit: 50 },
-  },
-);
 
 function formatDate(iso: string) {
   const d = new Date(iso);
@@ -88,122 +64,221 @@ function formatDate(iso: string) {
   });
 }
 
-function truncate(s: string, max: number) {
-  if (s.length <= max) return s;
-  return `${s.slice(0, max)}…`;
+function payloadPick(p: Record<string, string>, candidates: string[]): string {
+  const entries = Object.entries(p);
+  for (const want of candidates) {
+    const w = want.toLowerCase();
+    const hit = entries.find(([k]) => k.toLowerCase() === w);
+    if (hit?.[1]?.trim()) return hit[1].trim();
+  }
+  return "";
 }
+
+function rowEmail(row: Submission) {
+  return payloadPick(row.payload, ["email", "Email", "E-mail"]);
+}
+
+function rowName(row: Submission) {
+  return payloadPick(row.payload, ["name", "Name", "ФИО", "Аты-жөні"]);
+}
+
+async function loadDashboard() {
+  loading.value = true;
+  error.value = "";
+  try {
+    const [statsRaw] = await Promise.all([
+      fetchWithAuthRetry<unknown>(`${base.value}/api/v1/crm/stats`),
+      // $fetch<ListResponse>("/api/submissions", { query: { page: 1, limit: 5 } }),
+    ]);
+    stats.value = unwrapData<PlatformStats>(statsRaw);
+    if (!stats.value) {
+      throw new Error("Invalid stats response");
+    }
+    // leads.value = leadsRaw?.items ?? [];
+  } catch (e) {
+    error.value = e instanceof Error ? e.message : "Failed to load dashboard";
+    stats.value = null;
+  } finally {
+    loading.value = false;
+  }
+}
+
+onMounted(() => {
+  void loadDashboard();
+});
+
+const statCards = computed(() => {
+  const s = stats.value;
+  if (!s) return [];
+  return [
+    { key: "users", label: "Customers", value: String(s.totalUsers), hint: "Registered clients" },
+    { key: "cooks", label: "Cooks", value: String(s.totalCooks), hint: `${s.approvedCooks} verified` },
+    { key: "orders", label: "Orders", value: String(s.totalOrders), hint: `${s.ordersToday} today` },
+    {
+      key: "revenue",
+      label: "Revenue (paid)",
+      value: formatMoney(s.revenueTotal),
+      hint: `${formatMoney(s.revenueToday)} today`,
+    },
+    {
+      key: "awaitingPay",
+      label: "Awaiting payment",
+      value: String(s.awaitingPaymentOrders),
+      hint: "Needs operator confirmation",
+    },
+    {
+      key: "verification",
+      label: "Verifications",
+      value: String(s.pendingVerifications),
+      hint: "Under review",
+    },
+  ];
+});
 </script>
 
 <template>
-  <div class="min-h-screen bg-white p-2 rounded-t-3xl pb-12 font-sans text-neutral-900 sm:px-6 md:px-8">
+  <div class="min-h-screen rounded-t-3xl bg-white p-4 pb-12 font-sans text-neutral-900 sm:p-6 md:p-8">
     <header class="mb-6 flex flex-wrap items-start justify-between gap-4">
       <div>
-        <h1 class="text-2xl font-semibold text-neutral-900">Cooker CRM</h1>
+        <h1 class="text-2xl font-semibold text-neutral-900">Dashboard</h1>
         <p class="mt-1 text-sm text-neutral-500">
-          Signed in as
-          {{ user?.firstName ?? "…" }}
+          Platform overview
+          <span v-if="user?.firstName"> · {{ user.firstName }}</span>
           <span v-if="user?.role" class="text-neutral-400">({{ user.role }})</span>
-          · Leads from
-          <span class="font-mono text-neutral-700">.data/sub.csv</span>
-          plus live Tilda webhook rows (server memory)
-        </p>
-        <p class="mt-2 max-w-2xl text-xs leading-relaxed text-neutral-500">
-          CSV export: use <span class="font-mono">created</span> or
-          <span class="font-mono">receivedAt</span> for time,
-          <span class="font-mono">formid</span>, optional
-          <span class="font-mono">tranid</span> (generated if missing); columns
-          such as <span class="font-mono">name</span>,
-          <span class="font-mono">email</span>,
-          <span class="font-mono">phone</span>,
-          <span class="font-mono">textarea</span> /
-          <span class="font-mono">note</span> become form-style fields. Edit the
-          file and save—the list refreshes on next request. In Tilda: Site
-          settings → Forms → Webhook:
-          <span class="font-mono text-neutral-700">https://YOUR_DOMAIN/api/webhooks/tilda?secret=…</span>
-          (<span class="font-mono">TILDA_WEBHOOK_SECRET</span>). A webhook
-          submission with the same <span class="font-mono">tranid</span> as a
-          CSV row replaces that row in this view. Restarting the dev server
-          clears only webhook rows, not
-          <span class="font-mono">.data/sub.csv</span>.
         </p>
       </div>
       <button type="button"
-        class="cursor-pointer rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-sm text-primary transition hover:border-primary/40 hover:bg-primary/5"
-        @click="logout">
-        Sign out
+        class="cursor-pointer rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-sm text-[#6b8e23] transition hover:border-[#6b8e23]/40 hover:bg-[#6b8e23]/5"
+        :disabled="loading" @click="loadDashboard">
+        Refresh
       </button>
     </header>
 
-    <div v-if="pending" class="text-neutral-500">Loading submissions…</div>
-    <div v-else-if="error" class="text-red-600">
-      Could not load submissions.
-      <button type="button"
-        class="ml-2 cursor-pointer text-primary underline decoration-primary/40 underline-offset-2 hover:text-primary/90"
-        @click="() => refresh()">
+    <div v-if="loading" class="text-neutral-500">Loading dashboard…</div>
+    <div v-else-if="error" class="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+      {{ error }}
+      <button type="button" class="ml-2 underline" @click="loadDashboard">
         Retry
       </button>
     </div>
-    <div v-else class="overflow-x-auto rounded-xl border border-neutral-200 bg-white shadow-sm">
-      <table class="w-full border-collapse text-sm">
-        <thead>
-          <tr>
-            <th class="border-b border-neutral-200 px-4 py-3 text-left font-medium text-neutral-500">
-              Received
-            </th>
-            <th class="border-b border-neutral-200 px-4 py-3 text-left font-medium text-neutral-500">
-              Email
-            </th>
-            <th class="border-b border-neutral-200 px-4 py-3 text-left font-medium text-neutral-500">
-              Name
-            </th>
-            <th class="border-b border-neutral-200 px-4 py-3 text-left font-medium text-neutral-500">
-              Phone
-            </th>
-            <th class="border-b border-neutral-200 px-4 py-3 text-left font-medium text-neutral-500">
-              Message
-            </th>
-            <th class="border-b border-neutral-200 px-4 py-3 text-left font-medium text-neutral-500">
-              Lead id
-            </th>
-            <th class="border-b border-neutral-200 px-4 py-3 text-left font-medium text-neutral-500" />
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="row in data?.items ?? []" :key="row.id" class="border-b border-neutral-100 last:border-b-0">
-            <td class="px-4 py-3 align-top">
-              {{ formatDate(row.receivedAt) }}
-            </td>
-            <td class="max-w-[10rem] truncate px-4 py-3 align-top text-xs">
-              {{ rowEmail(row) || "—" }}
-            </td>
-            <td class="max-w-[8rem] truncate px-4 py-3 align-top">
-              {{ rowName(row) || "—" }}
-            </td>
-            <td class="max-w-[9rem] truncate px-4 py-3 align-top text-xs">
-              {{ rowPhone(row) || "—" }}
-            </td>
-            <td class="max-w-md px-4 py-3 align-top text-neutral-700" :title="rowMessage(row)">
-              {{ truncate(rowMessage(row), 120) || "—" }}
-            </td>
-            <td class="px-4 py-3 align-top font-mono text-xs text-neutral-500">
-              {{ row.tranid }}
-            </td>
-            <td class="whitespace-nowrap px-4 py-3 align-top">
-              <NuxtLink :to="`/submissions/${row.id}`" class="text-primary no-underline hover:underline">
-                Details
-              </NuxtLink>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-      <p v-if="!data?.items?.length" class="m-0 px-4 py-6 text-center text-neutral-500">
-        No submissions yet. Add rows to
-        <span class="font-mono">.data/sub.csv</span>
-        or send a lead via the Tilda webhook (see hint above).
-      </p>
-      <footer v-if="data && data.totalPages > 1" class="border-t border-neutral-200 px-4 py-3 text-xs text-neutral-500">
-        Page {{ data.page }} of {{ data.totalPages }} ({{ data.total }} total)
-      </footer>
-    </div>
+
+    <template v-else-if="stats">
+      <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <div v-for="card in statCards" :key="card.key"
+          class="rounded-2xl border border-[#ece6d8] bg-gradient-to-b from-white to-[#fcfaf5] p-4 shadow-sm">
+          <p class="text-xs font-medium uppercase tracking-wide text-neutral-500">
+            {{ card.label }}
+          </p>
+          <p class="mt-1 text-2xl font-bold text-[#2f2f2f]">{{ card.value }}</p>
+          <p class="mt-1 text-xs text-neutral-500">{{ card.hint }}</p>
+        </div>
+      </div>
+
+      <section class="mt-8">
+        <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-lg font-semibold text-neutral-900">Recent orders</h2>
+          <NuxtLink to="/orders" class="text-sm font-medium text-[#6b8e23] no-underline hover:underline">
+            View all orders →
+          </NuxtLink>
+        </div>
+        <div class="overflow-x-auto rounded-xl border border-neutral-200 bg-white shadow-sm">
+          <table class="w-full border-collapse text-sm">
+            <thead>
+              <tr>
+                <th class="border-b border-neutral-200 px-4 py-3 text-left font-medium text-neutral-500">
+                  Time
+                </th>
+                <th class="border-b border-neutral-200 px-4 py-3 text-left font-medium text-neutral-500">
+                  Order
+                </th>
+                <th class="border-b border-neutral-200 px-4 py-3 text-left font-medium text-neutral-500">
+                  Customer
+                </th>
+                <th class="border-b border-neutral-200 px-4 py-3 text-left font-medium text-neutral-500">
+                  Cook
+                </th>
+                <th class="border-b border-neutral-200 px-4 py-3 text-left font-medium text-neutral-500">
+                  Status
+                </th>
+                <th class="border-b border-neutral-200 px-4 py-3 text-right font-medium text-neutral-500">
+                  Total
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="row in stats.recentOrders" :key="row.id" class="border-b border-neutral-100 last:border-b-0">
+                <td class="whitespace-nowrap px-4 py-3 align-top text-neutral-600">
+                  {{ formatDate(row.createdAt) }}
+                </td>
+                <td class="px-4 py-3 align-top font-mono text-xs">{{ row.orderNumber }}</td>
+                <td class="px-4 py-3 align-top">{{ row.customerName }}</td>
+                <td class="px-4 py-3 align-top">{{ row.cookName }}</td>
+                <td class="px-4 py-3 align-top">
+                  <span class="rounded-full bg-neutral-100 px-2 py-0.5 text-xs">
+                    {{ row.status.replace(/_/g, " ") }}
+                  </span>
+                </td>
+                <td class="whitespace-nowrap px-4 py-3 text-right align-top font-medium">
+                  {{ formatMoney(row.totalAmount) }}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+          <p v-if="!stats.recentOrders.length" class="m-0 px-4 py-6 text-center text-neutral-500">
+            No orders yet.
+          </p>
+        </div>
+      </section>
+
+      <section v-if="leads.length" class="mt-8">
+        <h2 class="mb-3 text-lg font-semibold text-neutral-900">Recent leads</h2>
+        <div class="overflow-x-auto rounded-xl border border-neutral-200 bg-white shadow-sm">
+          <table class="w-full border-collapse text-sm">
+            <thead>
+              <tr>
+                <th class="border-b border-neutral-200 px-4 py-3 text-left font-medium text-neutral-500">
+                  Received
+                </th>
+                <th class="border-b border-neutral-200 px-4 py-3 text-left font-medium text-neutral-500">
+                  Name
+                </th>
+                <th class="border-b border-neutral-200 px-4 py-3 text-left font-medium text-neutral-500">
+                  Email
+                </th>
+                <th class="border-b border-neutral-200 px-4 py-3 text-left font-medium text-neutral-500" />
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="row in leads" :key="row.id" class="border-b border-neutral-100 last:border-b-0">
+                <td class="px-4 py-3 align-top">{{ formatDate(row.receivedAt) }}</td>
+                <td class="px-4 py-3 align-top">{{ rowName(row) || "—" }}</td>
+                <td class="max-w-[12rem] truncate px-4 py-3 align-top text-xs">
+                  {{ rowEmail(row) || "—" }}
+                </td>
+                <td class="whitespace-nowrap px-4 py-3 align-top">
+                  <NuxtLink :to="`/submissions/${row.id}`" class="text-[#6b8e23] no-underline hover:underline">
+                    Details
+                  </NuxtLink>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <div class="mt-6 flex flex-wrap gap-3">
+        <NuxtLink to="/verification"
+          class="rounded-xl border border-[#ece6d8] bg-white px-4 py-2 text-sm font-medium text-[#6b8e23] no-underline shadow-sm hover:bg-[#6b8e23]/5">
+          Cook verifications
+          <span v-if="stats.pendingVerifications > 0" class="ml-1 text-neutral-500">
+            ({{ stats.pendingVerifications }})
+          </span>
+        </NuxtLink>
+        <NuxtLink to="/orders"
+          class="rounded-xl border border-[#ece6d8] bg-white px-4 py-2 text-sm font-medium text-[#6b8e23] no-underline shadow-sm hover:bg-[#6b8e23]/5">
+          Manage orders
+        </NuxtLink>
+      </div>
+    </template>
   </div>
 </template>
