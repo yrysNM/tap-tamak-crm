@@ -14,7 +14,16 @@ export type OrderForPaymentStatusChange = {
   paymentStatus: string;
 };
 
+const PAYMENT_STATUS_LABELS: Record<PaymentStatus, string> = {
+  PENDING: "В ожидании",
+  PROCESSING: "В обработке",
+  COMPLETED: "Завершён",
+  FAILED: "Ошибка",
+  REFUNDED: "Возвращён",
+};
+
 export function formatPaymentStatusLabel(status: string): string {
+  if (isPaymentStatus(status)) return PAYMENT_STATUS_LABELS[status];
   return status.replace(/_/g, " ");
 }
 

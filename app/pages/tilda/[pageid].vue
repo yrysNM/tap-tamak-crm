@@ -25,17 +25,17 @@ function formatMeta(val: unknown) {
   <div class="min-h-screen bg-white px-4 py-6 pb-12 font-sans text-neutral-900 sm:px-6 md:px-8">
     <header class="mb-5">
       <NuxtLink to="/" class="text-sm text-primary no-underline hover:underline">
-        ← All pages
+        ← Все страницы
       </NuxtLink>
     </header>
 
-    <div v-if="pending" class="text-neutral-500">Loading…</div>
+    <div v-if="pending" class="text-neutral-500">Загрузка…</div>
     <div v-else-if="error" class="text-red-600">
-      Could not load this page from Tilda.
+      Не удалось загрузить страницу из Tilda.
       <button type="button"
         class="ml-2 cursor-pointer border-0 bg-transparent p-0 text-primary underline decoration-primary/40 underline-offset-2"
         @click="() => refresh()">
-        Retry
+        Повторить
       </button>
     </div>
     <article v-else-if="data" class="max-w-4xl rounded-xl border border-neutral-200 bg-white p-6 shadow-sm sm:px-8">
@@ -55,7 +55,7 @@ function formatMeta(val: unknown) {
         </template>
       </dl>
       <h2 class="mb-2 mt-6 text-base font-semibold text-neutral-500">
-        Body HTML (truncated preview)
+        HTML тела (сокращённый предпросмотр)
       </h2>
       <pre
         class="m-0 max-h-[32rem] overflow-auto rounded-lg border border-neutral-200 bg-neutral-50 p-4 font-mono text-xs leading-relaxed text-neutral-800">

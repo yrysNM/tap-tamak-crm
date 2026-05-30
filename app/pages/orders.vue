@@ -2,9 +2,13 @@
 import type { ColumnType, TablePaginationConfig } from "ant-design-vue/es/table/interface";
 import {
   ORDER_STATUSES,
+  formatOrderStatusLabel,
   type OrderForStatusChange,
   type OrderStatus,
 } from "~/constants/orderStatuses";
+import {
+  formatPaymentStatusLabel,
+} from "~/constants/paymentStatuses";
 import type { OrderForPaymentStatusChange } from "~/constants/paymentStatuses";
 
 type OrderLineItem = {
@@ -70,8 +74,8 @@ const data = ref<OrdersResponse>({
 });
 
 const statusSelectOptions = [
-  { value: "", label: "Any status (respects list mode)" },
-  ...ORDER_STATUSES.map((s) => ({ value: s, label: s.replace(/_/g, " ") })),
+  { value: "", label: "Любой статус (с учётом режима списка)" },
+  ...ORDER_STATUSES.map((s) => ({ value: s, label: formatOrderStatusLabel(s) })),
 ];
 
 function unwrapData<T extends Record<string, unknown>>(raw: unknown): T | null {
@@ -90,7 +94,7 @@ function formatMoney(value: unknown): string {
   if (value == null || value === "") return "—";
   const n = typeof value === "number" ? value : Number(value);
   if (Number.isFinite(n)) {
-    return new Intl.NumberFormat(undefined, {
+    return new Intl.NumberFormat("ru-RU", {
       style: "currency",
       currency: "KZT",
       maximumFractionDigits: 2,
@@ -101,10 +105,10 @@ function formatMoney(value: unknown): string {
 
 function formatCookingMinutes(minutes: number): string {
   if (!Number.isFinite(minutes) || minutes <= 0) return "—";
-  if (minutes < 60) return `${Math.round(minutes)} min`;
+  if (minutes < 60) return `${Math.round(minutes)} мин`;
   const h = Math.floor(minutes / 60);
   const m = Math.round(minutes % 60);
-  return m > 0 ? `${h}h ${m}m` : `${h}h`;
+  return m > 0 ? `${h}ч ${m}мин` : `${h}ч`;
 }
 
 function pickPreparationTimeMinutes(item: Record<string, unknown>): number | null {
@@ -191,10 +195,10 @@ function formatPrepDelta(delta: number): { label: string; className: string } {
     return { label: "—", className: "text-neutral-400" };
   }
   if (delta === 0) {
-    return { label: "On time", className: "text-emerald-600" };
+    return { label: "Вовремя", className: "text-emerald-600" };
   }
   const sign = delta > 0 ? "+" : "";
-  const label = `${sign}${delta} min`;
+  const label = `${sign}${delta} мин`;
   if (delta > 0) {
     return { label, className: "text-red-600" };
   }
@@ -207,7 +211,7 @@ function buildPrepTimeFields(
 ): Pick<OrderRow, "prepTimeSummary" | "prepTimeDeltaClass"> {
   const cookInputMinutes = pickPreparationTimeMinutes(item);
   const menuMinutes = computeMenuPreparationMinutes(item);
-  const prepTimeSummary = `Cook time: ${formatPrepMinutesShort(cookInputMinutes)}, Menu time: ${formatPrepMinutesShort(menuMinutes)}`;
+  const prepTimeSummary = `Время готовки: ${formatPrepMinutesShort(cookInputMinutes)}, Время меню: ${formatPrepMinutesShort(menuMinutes)}`;
 
   const actualMinutes = computeActualCookingMinutes(item, status);
   if (cookInputMinutes == null || actualMinutes == null) {
@@ -237,7 +241,7 @@ function formatDate(value: unknown): string {
         ? value
         : null;
   if (!d || Number.isNaN(d.getTime())) return String(value);
-  return new Intl.DateTimeFormat(undefined, {
+  return new Intl.DateTimeFormat("ru-RU", {
     dateStyle: "medium",
     timeStyle: "short",
   }).format(d);
@@ -300,10 +304,10 @@ function pickDeliveryAddress(item: Record<string, unknown>): string {
   if (main) parts.push(main);
 
   const detailLabels: { label: string; keys: string[] }[] = [
-    { label: "Entrance", keys: ["entrance"] },
-    { label: "Intercom", keys: ["intercom"] },
-    { label: "Floor", keys: ["floor"] },
-    { label: "Apt", keys: ["apartment", "apt"] },
+    { label: "Подъезд", keys: ["entrance"] },
+    { label: "Домофон", keys: ["intercom"] },
+    { label: "Этаж", keys: ["floor"] },
+    { label: "Кв.", keys: ["apartment", "apt"] },
   ];
   const details = detailLabels
     .map(({ label, keys }) => {
@@ -443,7 +447,7 @@ function pickItemsSummary(lines: OrderLineItem[]): string {
   if (lines.length === 0) return "—";
   const label = lines[0]?.name ?? "";
   const n = lines.length;
-  if (!label || label === "—") return `${n} item${n === 1 ? "" : "s"}`;
+  if (!label || label === "—") return `${n} поз.`;
   return n > 1 ? `${label} (+${n - 1})` : label;
 }
 
@@ -527,7 +531,7 @@ async function loadOrders() {
     filters.page = data.value.meta.page;
     filters.limit = data.value.meta.limit;
   } catch (e) {
-    error.value = e instanceof Error ? e.message : "Could not load orders.";
+    error.value = e instanceof Error ? e.message : "Не удалось загрузить заказы.";
     data.value = {
       items: [],
       meta: {
@@ -543,45 +547,45 @@ async function loadOrders() {
 }
 
 const columns: ColumnType<OrderRow>[] = [
-  { title: "Order #", dataIndex: "orderNumber", key: "orderNumber", width: 120 },
-  { title: "Status", dataIndex: "status", key: "status", width: 160 },
-  { title: "Payment", dataIndex: "paymentStatus", key: "paymentStatus", width: 120 },
+  { title: "Заказ №", dataIndex: "orderNumber", key: "orderNumber", width: 120 },
+  { title: "Статус", dataIndex: "status", key: "status", width: 160 },
+  { title: "Оплата", dataIndex: "paymentStatus", key: "paymentStatus", width: 120 },
   {
-    title: "Total",
+    title: "Итого",
     dataIndex: "totalAmount",
     key: "totalAmount",
     align: "right",
     width: 120,
   },
-  { title: "Created", dataIndex: "createdAt", key: "createdAt", width: 170 },
-  { title: "Customer", dataIndex: "customer", key: "customer", ellipsis: true },
+  { title: "Создан", dataIndex: "createdAt", key: "createdAt", width: 170 },
+  { title: "Клиент", dataIndex: "customer", key: "customer", ellipsis: true },
   {
-    title: "Customer phone",
+    title: "Телефон клиента",
     dataIndex: "customerPhone",
     key: "customerPhone",
     width: 140,
   },
   {
-    title: "Delivery address",
+    title: "Адрес доставки",
     dataIndex: "deliveryAddress",
     key: "deliveryAddress",
     ellipsis: true,
     width: 220,
   },
-  { title: "Cook", dataIndex: "cook", key: "cook", ellipsis: true },
+  { title: "Повар", dataIndex: "cook", key: "cook", ellipsis: true },
   {
-    title: "Cook phone",
+    title: "Телефон повара",
     dataIndex: "cookPhone",
     key: "cookPhone",
     width: 140,
   },
   {
-    title: "Prep time",
+    title: "Время готовки",
     key: "prepTime",
     width: 220,
   },
   {
-    title: "Items",
+    title: "Позиции",
     dataIndex: "itemsSummary",
     key: "itemsSummary",
     ellipsis: true,
@@ -596,23 +600,23 @@ const columns: ColumnType<OrderRow>[] = [
 ];
 
 const lineItemColumns: ColumnType<OrderLineItem>[] = [
-  { title: "Dish", dataIndex: "name", key: "name", ellipsis: true },
+  { title: "Блюдо", dataIndex: "name", key: "name", ellipsis: true },
   {
-    title: "Qty",
+    title: "Кол-во",
     dataIndex: "quantity",
     key: "quantity",
     width: 72,
     align: "right",
   },
   {
-    title: "Unit price",
+    title: "Цена",
     dataIndex: "unitPrice",
     key: "unitPrice",
     width: 120,
     align: "right",
   },
   {
-    title: "Subtotal",
+    title: "Сумма",
     dataIndex: "subtotal",
     key: "subtotal",
     width: 120,
@@ -659,7 +663,7 @@ const pagination = computed<TablePaginationConfig>(() => ({
   total: data.value.meta.total,
   showSizeChanger: true,
   pageSizeOptions: ["10", "20", "50", "100"],
-  showTotal: (total: number) => `Total ${total} orders`,
+  showTotal: (total: number) => `Всего ${total} заказов`,
 }));
 
 function handleTableChange(pag: TablePaginationConfig) {
@@ -702,23 +706,23 @@ onMounted(() => {
     class="rounded-t-3xl min-h-[calc(100vh-3.25rem)] bg-white px-4 py-6 pb-12 font-sans text-neutral-900 sm:px-6 md:px-8">
     <header class="mb-6 flex flex-wrap items-start justify-between gap-4">
       <div>
-        <h1 class="text-2xl font-semibold text-neutral-900">Orders</h1>
-        <p class="mt-1 text-sm text-neutral-500">
-          Signed in as
+        <h1 class="text-2xl font-semibold text-neutral-900">Заказы</h1>
+        <!-- <p class="mt-1 text-sm text-neutral-500">
+          Вход выполнен как
           {{ user?.firstName ?? "…" }}
           <span v-if="user?.role" class="text-neutral-400">({{ user.role }})</span>
-        </p>
+        </p> -->
       </div>
       <div class="flex flex-wrap items-center gap-2">
         <button type="button"
           class="cursor-pointer rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-sm text-primary transition hover:border-primary/40 hover:bg-primary/5"
           :disabled="loading" @click="loadOrders">
-          Refresh
+          Обновить
         </button>
         <button type="button"
           class="cursor-pointer rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-sm text-primary transition hover:border-primary/40 hover:bg-primary/5"
           @click="logout">
-          Sign out
+          Выйти
         </button>
       </div>
     </header>
@@ -729,13 +733,13 @@ onMounted(() => {
 
     <div class="mb-4 flex flex-wrap items-center gap-4">
       <div class="flex min-w-[220px] flex-1 flex-col gap-1 sm:max-w-xs">
-        <span class="text-xs font-medium text-neutral-500">Status</span>
+        <span class="text-xs font-medium text-neutral-500">Статус</span>
         <a-select v-model:value="statusFilterModel" :options="statusSelectOptions" class="w-full"
-          placeholder="Filter by status" allow-clear @change="applyFilters" />
+          placeholder="Фильтр по статусу" allow-clear @change="applyFilters" />
       </div>
       <div class="flex items-center gap-2 pt-5">
         <a-switch v-model:checked="filters.listAll" @change="applyFilters" />
-        <span class="text-sm text-neutral-700">List all statuses</span>
+        <span class="text-sm text-neutral-700">Показать все статусы</span>
       </div>
     </div>
 
@@ -745,22 +749,22 @@ onMounted(() => {
         <div class="py-1 pl-12 pr-4">
           <p v-if="(record as OrderRow).deliveryAddress && (record as OrderRow).deliveryAddress !== '—'"
             class="mb-3 text-sm text-neutral-700">
-            <span class="font-medium text-neutral-900">Delivery:</span>
+            <span class="font-medium text-neutral-900">Доставка:</span>
             {{ (record as OrderRow).deliveryAddress }}
           </p>
           <a-table v-if="(record as OrderRow).lineItems.length" size="small" :columns="lineItemColumns"
             :data-source="(record as OrderRow).lineItems" :pagination="false" row-key="key" />
-          <p v-else class="m-0 py-2 text-sm text-neutral-500">No line items</p>
+          <p v-else class="m-0 py-2 text-sm text-neutral-500">Нет позиций</p>
         </div>
       </template>
       <template #bodyCell="{ column, record }">
         <template v-if="column.key === 'status'">
           <a-tag
             :color="record.status === 'CANCELLED' ? 'danger' : record.status === 'CONFIRMED' ? 'success' : 'default'">{{
-              record.status }}</a-tag>
+              formatOrderStatusLabel(record.status) }}</a-tag>
         </template>
         <template v-else-if="column.key === 'paymentStatus'">
-          <a-tag>{{ record.paymentStatus }}</a-tag>
+          <a-tag>{{ formatPaymentStatusLabel(record.paymentStatus) }}</a-tag>
         </template>
         <template v-else-if="column.key === 'prepTime'">
           <div class="flex flex-col gap-0.5 text-xs leading-tight">
@@ -774,7 +778,7 @@ onMounted(() => {
           <div class="inline-flex items-center gap-0.5">
             <button type="button"
               class="inline-flex size-8 cursor-pointer items-center justify-center rounded-lg border border-transparent text-neutral-500 transition hover:border-neutral-200 hover:bg-neutral-50 hover:text-primary"
-              aria-label="Change order status" @click.stop="openStatusModal(record as OrderRow)">
+              aria-label="Изменить статус заказа" @click.stop="openStatusModal(record as OrderRow)">
               <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                 aria-hidden="true">
                 <path stroke-linecap="round" stroke-linejoin="round"
@@ -783,7 +787,7 @@ onMounted(() => {
             </button>
             <button type="button"
               class="inline-flex size-8 cursor-pointer items-center justify-center rounded-lg border border-transparent text-neutral-500 transition hover:border-neutral-200 hover:bg-neutral-50 hover:text-primary"
-              aria-label="Change payment status" @click.stop="openPaymentModal(record as OrderRow)">
+              aria-label="Изменить статус оплаты" @click.stop="openPaymentModal(record as OrderRow)">
               <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                 aria-hidden="true">
                 <path stroke-linecap="round" stroke-linejoin="round"

@@ -1,4 +1,9 @@
 <script setup lang="ts">
+import {
+  formatVerificationStatusLabel,
+  type VerificationStatus as VerificationStatusType,
+} from "~/constants/verificationStatuses";
+
 type DocumentLink = { label: string; url: string };
 
 type ListMeta = {
@@ -27,7 +32,7 @@ enum VerificationStatus {
   REJECTED = "REJECTED",
 }
 
-const VERIFICATION_STATUS_OPTIONS: VerificationStatus[] = [
+const VERIFICATION_STATUS_OPTIONS: VerificationStatusType[] = [
   VerificationStatus.PENDING,
   VerificationStatus.UNDER_REVIEW,
   VerificationStatus.APPROVED,
@@ -40,7 +45,7 @@ function errMessage(e: unknown): string {
     if (d?.message) return d.message;
   }
   if (e instanceof Error) return e.message;
-  return "Request failed";
+  return "Ошибка запроса";
 }
 
 function unwrapData<T extends Record<string, unknown>>(raw: unknown): T | null {
@@ -119,7 +124,7 @@ function formatIsoLabel(raw: unknown): string {
   const dt = new Date(raw.trim());
   return Number.isNaN(dt.getTime())
     ? raw.trim()
-    : dt.toLocaleString(undefined, {
+    : dt.toLocaleString("ru-RU", {
       dateStyle: "medium",
       timeStyle: "short",
     });
@@ -205,17 +210,17 @@ function extractFromDocuments(
   for (const u of rawPhotos) {
     const n = norm(u);
     if (!n) continue;
-    if (isPdfUrl(n)) addDocumentLink("Document", u);
+    if (isPdfUrl(n)) addDocumentLink("Документ", u);
     else pushUnique(imageUrls, seenImg, n);
   }
 
   const cert =
     typeof d.certificateUrl === "string" ? d.certificateUrl.trim() : "";
-  if (cert) addDocumentLink("Certificate", cert);
+  if (cert) addDocumentLink("Сертификат", cert);
 
   const health =
     typeof d.healthCertUrl === "string" ? d.healthCertUrl.trim() : "";
-  if (health) addDocumentLink("Health certificate", health);
+  if (health) addDocumentLink("Санитарная книжка", health);
 
   const pdfKeys = [
     "pdfUrls",
@@ -236,7 +241,7 @@ function extractFromDocuments(
     if (!n || seenDoc.has(n)) continue;
     genericIdx += 1;
     addDocumentLink(
-      rawPdfs.length > 1 ? `Attachment ${genericIdx}` : "Attachment",
+      rawPdfs.length > 1 ? `Вложение ${genericIdx}` : "Вложение",
       u,
     );
   }
@@ -372,7 +377,7 @@ function closeStatusModal() {
 
 async function saveVerificationStatus() {
   if (!targetCook.value || !accessToken.value) {
-    updateError.value = "Not signed in.";
+    updateError.value = "Вы не авторизованы.";
     return;
   }
 
@@ -413,7 +418,7 @@ async function loadVerification() {
   listPending.value = true;
   try {
     if (!accessToken.value) {
-      listError.value = "Not signed in.";
+      listError.value = "Вы не авторизованы.";
       return;
     }
     const res = await fetchWithAuthRetry<unknown>(verificationUrl.value);
@@ -439,47 +444,47 @@ onMounted(() => {
     <header class="mb-6 flex flex-wrap items-start justify-between gap-4">
       <div>
         <h1 class="text-2xl font-semibold text-neutral-900">
-          Cook verification
+          Верификация поваров
         </h1>
-        <p class="mt-1 text-sm text-neutral-500">
-          Signed in as
+        <!-- <p class="mt-1 text-sm text-neutral-500">
+          Вход выполнен как
           {{ user?.firstName ?? "…" }}
           <span v-if="user?.role" class="text-neutral-400">({{ user.role }})</span>
-        </p>
+        </p> -->
       </div>
       <div class="flex flex-wrap items-center gap-2">
         <button type="button"
           class="cursor-pointer rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-sm text-primary transition hover:border-primary/40 hover:bg-primary/5"
           :disabled="listPending" @click="loadVerification">
-          Refresh
+          Обновить
         </button>
         <button type="button"
           class="cursor-pointer rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-sm text-primary transition hover:border-primary/40 hover:bg-primary/5"
           @click="logout">
-          Sign out
+          Выйти
         </button>
       </div>
     </header>
 
-    <div v-if="listPending" class="text-neutral-500">Loading verification…</div>
+    <div v-if="listPending" class="text-neutral-500">Загрузка верификации…</div>
     <div v-else-if="listError" class="text-red-600">
       {{ listError }}
       <button type="button"
         class="ml-2 cursor-pointer text-primary underline decoration-primary/40 underline-offset-2 hover:text-primary/90"
         @click="loadVerification">
-        Retry
+        Повторить
       </button>
     </div>
     <template v-else>
       <p v-if="listMeta" class="mb-6 text-sm text-neutral-500">
-        {{ listMeta.total }} cook{{ listMeta.total === 1 ? "" : "s" }}
-        <span v-if="listMeta.totalPages > 1">
-          · page {{ listMeta.page }} of {{ listMeta.totalPages }}
-        </span>
+        {{ listMeta.total }} {{ listMeta.total === 1 ? "повар" : listMeta.total >= 2 && listMeta.total <= 4 ? "повара"
+          : "поваров" }} <span v-if="listMeta.totalPages > 1">
+          · страница {{ listMeta.page }} из {{ listMeta.totalPages }}
+          </span>
       </p>
 
       <p v-if="!cooks.length" class="text-sm text-neutral-500">
-        No verification rows returned.
+        Нет записей для верификации.
       </p>
 
       <div v-else class="space-y-10">
@@ -500,28 +505,28 @@ onMounted(() => {
               </div>
               <span
                 class="inline-flex shrink-0 rounded-full border border-neutral-200 bg-white px-3 py-1 text-xs font-medium text-neutral-800">
-                {{ cook.verificationStatus }}
+                {{ formatVerificationStatusLabel(cook.verificationStatus) }}
               </span>
             </div>
             <div class="mt-3">
               <button type="button"
                 class="cursor-pointer rounded-lg border border-primary bg-primary px-3 py-1.5 text-sm font-medium text-white transition hover:bg-primary/90"
                 @click="openStatusModal(cook)">
-                Change status
+                Изменить статус
               </button>
             </div>
             <dl v-if="cook.submittedAtLabel" class="mt-3 m-0 text-sm">
-              <dt class="inline text-neutral-500">Submitted:</dt>
+              <dt class="inline text-neutral-500">Подано:</dt>
               <dd class="inline m-0 ml-1 text-neutral-900">
                 {{ cook.submittedAtLabel }}
               </dd>
             </dl>
             <p v-if="cook.rejectionReason" class="mt-3 mb-0 border-t border-neutral-200/80 pt-3 text-sm text-red-700">
-              <span class="font-medium">Rejection reason:</span>
+              <span class="font-medium">Причина отклонения:</span>
               {{ cook.rejectionReason }}
             </p>
             <p v-if="cook.noDocuments" class="mt-3 mb-0 text-sm text-neutral-600">
-              No documents submitted for this cook.
+              Документы для этого повара не поданы.
             </p>
           </div>
 
@@ -531,34 +536,33 @@ onMounted(() => {
               !cook.imageUrls.length &&
               !cook.documentLinks.length
             " class="text-sm text-neutral-500">
-              Documents object present but no kitchen photos or file URLs were
-              found.
+              Объект documents присутствует, но фото кухни или URL файлов не найдены.
             </div>
 
             <template v-else-if="!cook.noDocuments">
               <h3 v-if="cook.imageUrls.length" class="mb-3 text-base font-semibold text-neutral-900">
-                Kitchen photos
+                Фото кухни
               </h3>
               <ul v-if="cook.imageUrls.length"
                 class="mb-8 grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
                 <li v-for="(url, index) in cook.imageUrls" :key="cook.cookId + url + index"
                   class="overflow-hidden rounded-xl border border-neutral-200 bg-neutral-50">
                   <a :href="url" target="_blank" rel="noopener noreferrer" class="block aspect-square">
-                    <img :src="url" :alt="`Kitchen photo ${index + 1}`" class="h-full w-full object-cover"
+                    <img :src="url" :alt="`Фото кухни ${index + 1}`" class="h-full w-full object-cover"
                       loading="lazy" />
                   </a>
                 </li>
               </ul>
 
               <h3 v-if="cook.documentLinks.length" class="mb-3 text-base font-semibold text-neutral-900">
-                Documents
+                Документы
               </h3>
               <ul v-if="cook.documentLinks.length" class="m-0 list-none space-y-2 p-0">
                 <li v-for="(doc, index) in cook.documentLinks" :key="doc.url + index"
                   class="rounded-lg border border-neutral-200 bg-neutral-50/50 px-4 py-3 text-sm">
                   <a :href="doc.url" target="_blank" rel="noopener noreferrer"
                     class="font-medium text-primary no-underline hover:underline">
-                    Open {{ doc.label }}
+                    Открыть {{ doc.label }}
                   </a>
                   <p class="mt-1 mb-0 truncate font-mono text-xs text-neutral-500" :title="doc.url">
                     {{ doc.url }}
@@ -575,30 +579,30 @@ onMounted(() => {
       role="dialog" aria-modal="true" @click.self="closeStatusModal">
       <div class="w-full max-w-md rounded-xl bg-white p-5 shadow-xl">
         <h2 class="text-lg font-semibold text-neutral-900">
-          Change verification status
+          Изменить статус верификации
         </h2>
         <p v-if="targetCook" class="mt-1 text-sm text-neutral-600">
           {{ targetCook.businessName }} · {{ targetCook.cookId }}
         </p>
 
         <label class="mt-4 block text-sm font-medium text-neutral-700">
-          New status
+          Новый статус
         </label>
         <select v-model="nextStatus"
           class="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm text-neutral-900 focus:border-primary focus:outline-none"
           :disabled="updatePending">
           <option v-for="status in VERIFICATION_STATUS_OPTIONS" :key="status" :value="status">
-            {{ status }}
+            {{ formatVerificationStatusLabel(status) }}
           </option>
         </select>
 
         <div v-if="nextStatus === VerificationStatus.REJECTED" class="mt-4">
           <label for="rejectionReason" class="block text-sm font-medium text-neutral-700">
-            Rejection reason
+            Причина отклонения
           </label>
           <textarea id="rejectionReason" v-model="rejectionReasonInput" rows="3"
             class="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm text-neutral-900 focus:border-primary focus:outline-none"
-            placeholder="Provide a reason" :disabled="updatePending" />
+            placeholder="Укажите причину" :disabled="updatePending" />
         </div>
 
         <p v-if="updateError" class="mt-3 text-sm text-red-600">
@@ -609,7 +613,7 @@ onMounted(() => {
           <button type="button"
             class="cursor-pointer rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-sm text-neutral-700 transition hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-60"
             :disabled="updatePending" @click="closeStatusModal">
-            Cancel
+            Отмена
           </button>
           <button type="button"
             class="cursor-pointer rounded-lg border border-primary bg-primary px-3 py-1.5 text-sm font-medium text-white transition hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-60"
@@ -617,7 +621,7 @@ onMounted(() => {
               (nextStatus === VerificationStatus.REJECTED &&
                 !rejectionReasonInput.trim())
               " @click="saveVerificationStatus">
-            {{ updatePending ? "Saving…" : "Save" }}
+            {{ updatePending ? "Сохранение…" : "Сохранить" }}
           </button>
         </div>
       </div>

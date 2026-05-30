@@ -22,7 +22,7 @@ const props = withDefaults(
   }>(),
   {
     loading: false,
-    emptyText: "No rows found.",
+    emptyText: "Записи не найдены.",
     page: 1,
     totalPages: 1,
     total: 0,
@@ -66,12 +66,9 @@ function setPage(next: number) {
       <table class="w-full border-collapse text-sm">
         <thead>
           <tr>
-            <th
-              v-for="col in columns"
-              :key="col.key"
+            <th v-for="col in columns" :key="col.key"
               class="border-b border-neutral-200 px-4 py-3 font-medium text-neutral-500"
-              :class="[alignClass(col.align), col.headerClass]"
-            >
+              :class="[alignClass(col.align), col.headerClass]">
               {{ col.label }}
             </th>
           </tr>
@@ -79,43 +76,25 @@ function setPage(next: number) {
 
         <tbody>
           <tr v-if="loading">
-            <td
-              :colspan="columns.length"
-              class="px-4 py-6 text-center text-sm text-neutral-500"
-            >
-              Loading...
+            <td :colspan="columns.length" class="px-4 py-6 text-center text-sm text-neutral-500">
+              Загрузка…
             </td>
           </tr>
 
           <template v-else>
             <tr v-if="!rows.length">
-              <td
-                :colspan="columns.length"
-                class="px-4 py-6 text-center text-sm text-neutral-500"
-              >
+              <td :colspan="columns.length" class="px-4 py-6 text-center text-sm text-neutral-500">
                 <slot name="empty">
                   {{ emptyText }}
                 </slot>
               </td>
             </tr>
 
-            <tr
-              v-for="(row, rowIndex) in rows"
-              v-else
-              :key="rowKey ? rowKey(row, rowIndex) : rowIndex"
-              class="border-b border-neutral-100 last:border-b-0"
-            >
-              <td
-                v-for="col in columns"
-                :key="col.key"
-                class="px-4 py-3 align-top"
-                :class="[alignClass(col.align), col.cellClass]"
-              >
-                <slot
-                  :name="`cell-${col.key}`"
-                  :row="row"
-                  :value="cellValue(row, col)"
-                >
+            <tr v-for="(row, rowIndex) in rows" v-else :key="rowKey ? rowKey(row, rowIndex) : rowIndex"
+              class="border-b border-neutral-100 last:border-b-0">
+              <td v-for="col in columns" :key="col.key" class="px-4 py-3 align-top"
+                :class="[alignClass(col.align), col.cellClass]">
+                <slot :name="`cell-${col.key}`" :row="row" :value="cellValue(row, col)">
                   {{ fallbackDisplay(cellValue(row, col)) }}
                 </slot>
               </td>
@@ -125,30 +104,22 @@ function setPage(next: number) {
       </table>
     </div>
 
-    <footer
-      v-if="showPagination && !loading"
-      class="flex flex-wrap items-center justify-between gap-3 border-t border-neutral-200 px-4 py-3 text-xs text-neutral-500"
-    >
+    <footer v-if="showPagination && !loading"
+      class="flex flex-wrap items-center justify-between gap-3 border-t border-neutral-200 px-4 py-3 text-xs text-neutral-500">
       <p class="m-0">
-        Page {{ page }} of {{ totalPages }}
-        <span v-if="total > 0">({{ total }} total)</span>
+        Страница {{ page }} из {{ totalPages }}
+        <span v-if="total > 0">({{ total }} всего)</span>
       </p>
       <div class="flex items-center gap-2">
-        <button
-          type="button"
+        <button type="button"
           class="cursor-pointer rounded-md border border-neutral-300 bg-white px-2.5 py-1 text-xs text-neutral-700 transition hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-50"
-          :disabled="!canGoPrev"
-          @click="setPage(page - 1)"
-        >
-          Prev
+          :disabled="!canGoPrev" @click="setPage(page - 1)">
+          Назад
         </button>
-        <button
-          type="button"
+        <button type="button"
           class="cursor-pointer rounded-md border border-neutral-300 bg-white px-2.5 py-1 text-xs text-neutral-700 transition hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-50"
-          :disabled="!canGoNext"
-          @click="setPage(page + 1)"
-        >
-          Next
+          :disabled="!canGoNext" @click="setPage(page + 1)">
+          Далее
         </button>
       </div>
     </footer>

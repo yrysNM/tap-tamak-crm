@@ -5,12 +5,13 @@ const logoSrc =
   "https://tap-tamak-production.up.railway.app/api/v1/uploads/gallery/69709a03-994f-4065-8fbd-092fb1e39db0.png";
 
 const navItems = [
-  { to: "/", label: "Dashboard", key: "dashboard" },
-  { to: "/verification", label: "Verification", key: "verification" },
-  { to: "/orders", label: "Orders", key: "orders" },
-  { to: "/dishes", label: "Dishes", key: "dishes" },
-  { to: "/menus", label: "Menus", key: "menus" },
-  { to: "/gallery", label: "Gallery", key: "gallery" },
+  { to: "/", label: "Панель управления", key: "dashboard" },
+  { to: "/verification", label: "Верификация", key: "verification" },
+  { to: "/orders", label: "Заказы", key: "orders" },
+  { to: "/dishes", label: "Блюда", key: "dishes" },
+  { to: "/menus", label: "Меню", key: "menus" },
+  { to: "/gallery", label: "Галерея", key: "gallery" },
+  { to: "/users", label: "Пользователи", key: "users" },
 ] as const;
 
 function isActive(path: string) {
@@ -21,7 +22,7 @@ function isActive(path: string) {
 
 <template>
   <aside class="flex h-full min-h-0 w-full max-w-[320px] shrink-0 flex-col font-sans text-[#2f2f2f] lg:max-w-[284px]"
-    aria-label="Tap Tamak CRM">
+    aria-label="Tap Tamak CRM — панель управления">
     <div
       class="flex min-h-0 flex-1 flex-col rounded-[28px] border border-[rgba(236,230,216,0.9)] bg-[rgba(255,255,255,0.72)] p-[18px] shadow-[0px_10px_30px_0px_rgba(46,46,46,0.06)] backdrop-blur-[5px] lg:my-4 lg:ml-4 lg:min-h-[calc(100vh-2rem)]">
       <header class="mb-6 flex gap-3">
@@ -37,7 +38,7 @@ function isActive(path: string) {
             TapTamaq Admin
           </p>
           <p class="mt-0.5 text-[11px] leading-snug text-[#777]">
-            Tap Tamak CRM console
+            Консоль Tap Tamak CRM
           </p>
         </div>
       </header>
@@ -45,12 +46,12 @@ function isActive(path: string) {
       <nav class="flex min-h-0 flex-1 flex-col gap-2" aria-label="Primary">
         <NuxtLink v-for="item in navItems" :key="item.key" :to="item.to"
           class="group flex h-[62px] items-center gap-3 rounded-2xl px-3.5 no-underline transition-colors" :class="isActive(item.to)
-              ? 'bg-[rgba(107,142,35,0.12)] text-[#6b8e23]'
-              : 'text-[#4a4a4a] hover:bg-neutral-50'
+            ? 'bg-[rgba(107,142,35,0.12)] text-[#6b8e23]'
+            : 'text-[#4a4a4a] hover:bg-neutral-50'
             ">
           <span class="flex size-[34px] shrink-0 items-center justify-center rounded-xl transition-colors" :class="isActive(item.to)
-              ? 'bg-[rgba(107,142,35,0.14)] text-[#6b8e23]'
-              : 'bg-[#f8f6f0] text-[#4a4a4a] group-hover:bg-[#f0ede4]'
+            ? 'bg-[rgba(107,142,35,0.14)] text-[#6b8e23]'
+            : 'bg-[#f8f6f0] text-[#4a4a4a] group-hover:bg-[#f0ede4]'
             ">
             <!-- icons: 20x20 viewBox -->
             <svg v-if="item.key === 'dashboard'" class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -77,6 +78,13 @@ function isActive(path: string) {
               stroke-width="1.75" aria-hidden="true">
               <path d="M6 4h12v16H6z" />
               <path d="M9 8h6M9 12h6M9 16h4" />
+            </svg>
+            <svg v-else-if="item.key === 'users'" class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+              stroke-width="1.75" aria-hidden="true">
+              <path d="M16 19v-1a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v1" />
+              <circle cx="10" cy="8" r="3" />
+              <path d="M20 19v-1a3 3 0 0 0-2-2.8" />
+              <path d="M16 4.2a3 3 0 0 1 0 5.6" />
             </svg>
             <svg v-else class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"
               aria-hidden="true">

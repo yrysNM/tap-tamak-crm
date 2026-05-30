@@ -42,15 +42,15 @@ const data = ref<MenusResponse>({
 });
 
 const tableColumns: UiTableColumn<Menu>[] = [
-  { key: "title", label: "Menu", cellClass: "font-medium text-neutral-900" },
+  { key: "title", label: "Меню", cellClass: "font-medium text-neutral-900" },
   {
     key: "cookId",
-    label: "Cook id",
+    label: "ID повара",
     cellClass: "font-mono text-xs text-neutral-500 max-w-[10rem] truncate",
   },
-  { key: "fromLabel", label: "From", cellClass: "whitespace-nowrap text-xs" },
-  { key: "toLabel", label: "To", cellClass: "whitespace-nowrap text-xs" },
-  { key: "dishesCountLabel", label: "Dishes", align: "right", cellClass: "whitespace-nowrap" },
+  { key: "fromLabel", label: "С", cellClass: "whitespace-nowrap text-xs" },
+  { key: "toLabel", label: "По", cellClass: "whitespace-nowrap text-xs" },
+  { key: "dishesCountLabel", label: "Блюда", align: "right", cellClass: "whitespace-nowrap" },
 ];
 
 function unwrapData<T extends Record<string, unknown>>(raw: unknown): T | null {
@@ -70,7 +70,7 @@ function formatDateLabel(value: unknown): string {
   const raw = value.trim();
   const dt = new Date(raw);
   if (Number.isNaN(dt.getTime())) return raw;
-  return dt.toLocaleDateString(undefined, { dateStyle: "medium" });
+  return dt.toLocaleDateString("ru-RU", { dateStyle: "medium" });
 }
 
 function normalizeMenu(item: Record<string, unknown>): Menu {
@@ -132,7 +132,7 @@ async function loadMenus() {
       meta: normalizeListMeta(payload.meta),
     };
   } catch (e) {
-    error.value = e instanceof Error ? e.message : "Could not load menus.";
+    error.value = e instanceof Error ? e.message : "Не удалось загрузить меню.";
     data.value = { items: [], meta: { page: filters.page, limit: filters.limit, total: 0, totalPages: 1 } };
   } finally {
     loading.value = false;
@@ -170,47 +170,47 @@ onMounted(() => {
     class="rounded-t-3xl min-h-[calc(100vh-3.25rem)] bg-white px-4 py-6 pb-12 font-sans text-neutral-900 sm:px-6 md:px-8">
     <header class="mb-6 flex flex-wrap items-start justify-between gap-4">
       <div>
-        <h1 class="text-2xl font-semibold text-neutral-900">Menus</h1>
-        <p class="mt-1 text-sm text-neutral-500">
-          Signed in as
+        <h1 class="text-2xl font-semibold text-neutral-900">Меню</h1>
+        <!-- <p class="mt-1 text-sm text-neutral-500">
+          Вход выполнен как
           {{ user?.firstName ?? "…" }}
           <span v-if="user?.role" class="text-neutral-400">({{ user.role }})</span>
-        </p>
+        </p> -->
       </div>
       <div class="flex flex-wrap items-center gap-2">
         <button type="button"
           class="cursor-pointer rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-sm text-primary transition hover:border-primary/40 hover:bg-primary/5"
           :disabled="loading" @click="loadMenus">
-          Refresh
+          Обновить
         </button>
         <button type="button"
           class="cursor-pointer rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-sm text-primary transition hover:border-primary/40 hover:bg-primary/5"
           @click="logout">
-          Sign out
+          Выйти
         </button>
       </div>
     </header>
 
     <section class="mb-5 rounded-xl border border-neutral-200 bg-white p-4 shadow-sm">
-      <h2 class="mb-3 text-sm font-semibold text-neutral-800">Filters</h2>
+      <h2 class="mb-3 text-sm font-semibold text-neutral-800">Фильтры</h2>
       <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
         <label class="flex flex-col gap-1 text-xs text-neutral-600">
-          Cook id
+          ID повара
           <input v-model="filters.cookId" type="text" placeholder="cookId"
             class="rounded-lg border border-neutral-300 px-3 py-2 text-sm text-neutral-900 focus:border-primary focus:outline-none" />
         </label>
         <label class="flex flex-col gap-1 text-xs text-neutral-600">
-          From (YYYY-MM-DD)
+          С (ГГГГ-ММ-ДД)
           <input v-model="filters.from" type="date"
             class="rounded-lg border border-neutral-300 px-3 py-2 text-sm text-neutral-900 focus:border-primary focus:outline-none" />
         </label>
         <label class="flex flex-col gap-1 text-xs text-neutral-600">
-          To (YYYY-MM-DD)
+          По (ГГГГ-ММ-ДД)
           <input v-model="filters.to" type="date"
             class="rounded-lg border border-neutral-300 px-3 py-2 text-sm text-neutral-900 focus:border-primary focus:outline-none" />
         </label>
         <label class="flex flex-col gap-1 text-xs text-neutral-600">
-          Limit
+          Лимит
           <select v-model.number="filters.limit"
             class="rounded-lg border border-neutral-300 px-3 py-2 text-sm text-neutral-900 focus:border-primary focus:outline-none">
             <option :value="10">10</option>
@@ -223,12 +223,12 @@ onMounted(() => {
           <button type="button"
             class="cursor-pointer rounded-lg border border-primary bg-primary px-3 py-2 text-sm font-medium text-white transition hover:bg-primary/90"
             :disabled="loading" @click="applyFilters">
-            Apply
+            Применить
           </button>
           <button type="button"
             class="cursor-pointer rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm text-neutral-700 transition hover:bg-neutral-50"
             :disabled="loading" @click="resetFilters">
-            Reset
+            Сбросить
           </button>
         </div>
       </div>
@@ -240,6 +240,6 @@ onMounted(() => {
 
     <UiTable :columns="tableColumns" :rows="data.items" :loading="loading" :page="data.meta.page"
       :total-pages="data.meta.totalPages" :total="data.meta.total" :row-key="(row) => row.id"
-      empty-text="No menus found with current filters." @update:page="(nextPage) => (filters.page = nextPage)" />
+      empty-text="По текущим фильтрам меню не найдены." @update:page="(nextPage) => (filters.page = nextPage)" />
   </div>
 </template>

@@ -2,16 +2,23 @@
 export default defineNuxtConfig({
   compatibilityDate: '2025-07-15',
   devtools: { enabled: true },
+  app: {
+    head: {
+      htmlAttrs: { lang: 'ru' },
+    },
+  },
   css: ['ant-design-vue/dist/reset.css'],
-  modules: ['@nuxtjs/tailwindcss'],
+  modules: ['@nuxtjs/tailwindcss', '@ant-design-vue/nuxt'],
   tailwindcss: {
     cssPath: '~/assets/css/tailwind.css',
   },
   runtimeConfig: {
     public: {
-      apiBase: process.env.NODE_ENV === 'production'
+      apiBase:
+        process.env.NUXT_PUBLIC_API_BASE ??
+        (process.env.NODE_ENV === 'production'
           ? 'https://tap-tamak-production.up.railway.app'
-          : 'http://localhost:3000',
+          : 'http://localhost:3000'),
     },
     sessionSecret: '',
     adminPasswordHash: '',

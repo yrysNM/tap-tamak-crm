@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { formatOrderStatusLabel } from "~/constants/orderStatuses";
+
 type PlatformStats = {
   totalUsers: number;
   totalCooks: number;
@@ -49,7 +51,7 @@ function unwrapData<T>(raw: unknown): T | null {
 }
 
 function formatMoney(value: number): string {
-  return new Intl.NumberFormat(undefined, {
+  return new Intl.NumberFormat("ru-RU", {
     style: "currency",
     currency: "KZT",
     maximumFractionDigits: 0,
@@ -58,7 +60,7 @@ function formatMoney(value: number): string {
 
 function formatDate(iso: string) {
   const d = new Date(iso);
-  return d.toLocaleString(undefined, {
+  return d.toLocaleString("ru-RU", {
     dateStyle: "short",
     timeStyle: "short",
   });
@@ -92,11 +94,11 @@ async function loadDashboard() {
     ]);
     stats.value = unwrapData<PlatformStats>(statsRaw);
     if (!stats.value) {
-      throw new Error("Invalid stats response");
+      throw new Error("Неверный ответ статистики");
     }
     // leads.value = leadsRaw?.items ?? [];
   } catch (e) {
-    error.value = e instanceof Error ? e.message : "Failed to load dashboard";
+    error.value = e instanceof Error ? e.message : "Не удалось загрузить панель управления";
     stats.value = null;
   } finally {
     loading.value = false;
@@ -111,26 +113,26 @@ const statCards = computed(() => {
   const s = stats.value;
   if (!s) return [];
   return [
-    { key: "users", label: "Customers", value: String(s.totalUsers), hint: "Registered clients" },
-    { key: "cooks", label: "Cooks", value: String(s.totalCooks), hint: `${s.approvedCooks} verified` },
-    { key: "orders", label: "Orders", value: String(s.totalOrders), hint: `${s.ordersToday} today` },
+    { key: "users", label: "Клиенты", value: String(s.totalUsers), hint: "Зарегистрированные клиенты" },
+    { key: "cooks", label: "Повара", value: String(s.totalCooks), hint: `${s.approvedCooks} верифицировано` },
+    { key: "orders", label: "Заказы", value: String(s.totalOrders), hint: `${s.ordersToday} сегодня` },
     {
       key: "revenue",
-      label: "Revenue (paid)",
+      label: "Выручка (оплачено)",
       value: formatMoney(s.revenueTotal),
-      hint: `${formatMoney(s.revenueToday)} today`,
+      hint: `${formatMoney(s.revenueToday)} сегодня`,
     },
     {
       key: "awaitingPay",
-      label: "Awaiting payment",
+      label: "Ожидает оплаты",
       value: String(s.awaitingPaymentOrders),
-      hint: "Needs operator confirmation",
+      hint: "Требует подтверждения оператором",
     },
     {
       key: "verification",
-      label: "Verifications",
+      label: "Верификации",
       value: String(s.pendingVerifications),
-      hint: "Under review",
+      hint: "На проверке",
     },
   ];
 });
@@ -140,9 +142,9 @@ const statCards = computed(() => {
   <div class="min-h-screen rounded-t-3xl bg-white p-4 pb-12 font-sans text-neutral-900 sm:p-6 md:p-8">
     <header class="mb-6 flex flex-wrap items-start justify-between gap-4">
       <div>
-        <h1 class="text-2xl font-semibold text-neutral-900">Dashboard</h1>
+        <h1 class="text-2xl font-semibold text-neutral-900">Панель управления</h1>
         <p class="mt-1 text-sm text-neutral-500">
-          Platform overview
+          Обзор платформы
           <span v-if="user?.firstName"> · {{ user.firstName }}</span>
           <span v-if="user?.role" class="text-neutral-400">({{ user.role }})</span>
         </p>
@@ -150,15 +152,15 @@ const statCards = computed(() => {
       <button type="button"
         class="cursor-pointer rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-sm text-[#6b8e23] transition hover:border-[#6b8e23]/40 hover:bg-[#6b8e23]/5"
         :disabled="loading" @click="loadDashboard">
-        Refresh
+        Обновить
       </button>
     </header>
 
-    <div v-if="loading" class="text-neutral-500">Loading dashboard…</div>
+    <div v-if="loading" class="text-neutral-500">Загрузка панели…</div>
     <div v-else-if="error" class="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
       {{ error }}
       <button type="button" class="ml-2 underline" @click="loadDashboard">
-        Retry
+        Повторить
       </button>
     </div>
 
@@ -176,9 +178,9 @@ const statCards = computed(() => {
 
       <section class="mt-8">
         <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h2 class="text-lg font-semibold text-neutral-900">Recent orders</h2>
+          <h2 class="text-lg font-semibold text-neutral-900">Последние заказы</h2>
           <NuxtLink to="/orders" class="text-sm font-medium text-[#6b8e23] no-underline hover:underline">
-            View all orders →
+            Все заказы →
           </NuxtLink>
         </div>
         <div class="overflow-x-auto rounded-xl border border-neutral-200 bg-white shadow-sm">
@@ -186,22 +188,22 @@ const statCards = computed(() => {
             <thead>
               <tr>
                 <th class="border-b border-neutral-200 px-4 py-3 text-left font-medium text-neutral-500">
-                  Time
+                  Время
                 </th>
                 <th class="border-b border-neutral-200 px-4 py-3 text-left font-medium text-neutral-500">
-                  Order
+                  Заказ
                 </th>
                 <th class="border-b border-neutral-200 px-4 py-3 text-left font-medium text-neutral-500">
-                  Customer
+                  Клиент
                 </th>
                 <th class="border-b border-neutral-200 px-4 py-3 text-left font-medium text-neutral-500">
-                  Cook
+                  Повар
                 </th>
                 <th class="border-b border-neutral-200 px-4 py-3 text-left font-medium text-neutral-500">
-                  Status
+                  Статус
                 </th>
                 <th class="border-b border-neutral-200 px-4 py-3 text-right font-medium text-neutral-500">
-                  Total
+                  Итого
                 </th>
               </tr>
             </thead>
@@ -215,7 +217,7 @@ const statCards = computed(() => {
                 <td class="px-4 py-3 align-top">{{ row.cookName }}</td>
                 <td class="px-4 py-3 align-top">
                   <span class="rounded-full bg-neutral-100 px-2 py-0.5 text-xs">
-                    {{ row.status.replace(/_/g, " ") }}
+                    {{ formatOrderStatusLabel(row.status) }}
                   </span>
                 </td>
                 <td class="whitespace-nowrap px-4 py-3 text-right align-top font-medium">
@@ -225,22 +227,22 @@ const statCards = computed(() => {
             </tbody>
           </table>
           <p v-if="!stats.recentOrders.length" class="m-0 px-4 py-6 text-center text-neutral-500">
-            No orders yet.
+            Заказов пока нет.
           </p>
         </div>
       </section>
 
       <section v-if="leads.length" class="mt-8">
-        <h2 class="mb-3 text-lg font-semibold text-neutral-900">Recent leads</h2>
+        <h2 class="mb-3 text-lg font-semibold text-neutral-900">Последние заявки</h2>
         <div class="overflow-x-auto rounded-xl border border-neutral-200 bg-white shadow-sm">
           <table class="w-full border-collapse text-sm">
             <thead>
               <tr>
                 <th class="border-b border-neutral-200 px-4 py-3 text-left font-medium text-neutral-500">
-                  Received
+                  Получено
                 </th>
                 <th class="border-b border-neutral-200 px-4 py-3 text-left font-medium text-neutral-500">
-                  Name
+                  Имя
                 </th>
                 <th class="border-b border-neutral-200 px-4 py-3 text-left font-medium text-neutral-500">
                   Email
@@ -257,7 +259,7 @@ const statCards = computed(() => {
                 </td>
                 <td class="whitespace-nowrap px-4 py-3 align-top">
                   <NuxtLink :to="`/submissions/${row.id}`" class="text-[#6b8e23] no-underline hover:underline">
-                    Details
+                    Подробнее
                   </NuxtLink>
                 </td>
               </tr>
@@ -269,14 +271,14 @@ const statCards = computed(() => {
       <div class="mt-6 flex flex-wrap gap-3">
         <NuxtLink to="/verification"
           class="rounded-xl border border-[#ece6d8] bg-white px-4 py-2 text-sm font-medium text-[#6b8e23] no-underline shadow-sm hover:bg-[#6b8e23]/5">
-          Cook verifications
+          Верификация поваров
           <span v-if="stats.pendingVerifications > 0" class="ml-1 text-neutral-500">
             ({{ stats.pendingVerifications }})
           </span>
         </NuxtLink>
         <NuxtLink to="/orders"
           class="rounded-xl border border-[#ece6d8] bg-white px-4 py-2 text-sm font-medium text-[#6b8e23] no-underline shadow-sm hover:bg-[#6b8e23]/5">
-          Manage orders
+          Управление заказами
         </NuxtLink>
       </div>
     </template>

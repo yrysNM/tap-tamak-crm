@@ -18,7 +18,20 @@ export type OrderForStatusChange = {
   status: string;
 };
 
+const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
+  AWAITING_COOK_ACCEPTANCE: "Ожидает принятия поваром",
+  AWAITING_PAYMENT: "Ожидает оплаты",
+  PENDING: "В ожидании",
+  CONFIRMED: "Подтверждён",
+  COOKING: "Готовится",
+  READY: "Готов",
+  ON_THE_WAY: "В пути",
+  DELIVERED: "Доставлен",
+  CANCELLED: "Отменён",
+};
+
 export function formatOrderStatusLabel(status: string): string {
+  if (isOrderStatus(status)) return ORDER_STATUS_LABELS[status];
   return status.replace(/_/g, " ");
 }
 

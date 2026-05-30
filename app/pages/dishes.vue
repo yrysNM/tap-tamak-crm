@@ -42,20 +42,20 @@ const data = ref<DishesResponse>({
 });
 
 const tableColumns: UiTableColumn<Dish>[] = [
-  { key: "name", label: "Dish", cellClass: "font-medium text-neutral-900" },
+  { key: "name", label: "Блюдо", cellClass: "font-medium text-neutral-900" },
   {
     key: "cookId",
-    label: "Cook id",
+    label: "ID повара",
     cellClass: "font-mono text-xs text-neutral-500 max-w-[10rem] truncate",
   },
-  { key: "preparationType", label: "Preparation", cellClass: "text-xs" },
+  { key: "preparationType", label: "Приготовление", cellClass: "text-xs" },
   {
     key: "priceLabel",
-    label: "Price",
+    label: "Цена",
     align: "right",
     cellClass: "whitespace-nowrap",
   },
-  { key: "isAvailable", label: "Status", cellClass: "whitespace-nowrap" },
+  { key: "isAvailable", label: "Статус", cellClass: "whitespace-nowrap" },
 ];
 
 function unwrapData<T extends Record<string, unknown>>(raw: unknown): T | null {
@@ -152,7 +152,7 @@ async function loadDishes() {
       meta: normalizeListMeta(payload.meta),
     };
   } catch (e) {
-    error.value = e instanceof Error ? e.message : "Could not load dishes.";
+    error.value = e instanceof Error ? e.message : "Не удалось загрузить блюда.";
     data.value = {
       items: [],
       meta: {
@@ -198,23 +198,23 @@ onMounted(() => {
     class="rounded-t-3xl min-h-[calc(100vh-3.25rem)] bg-white px-4 py-6 pb-12 font-sans text-neutral-900 sm:px-6 md:px-8">
     <header class="mb-6 flex flex-wrap items-start justify-between gap-4">
       <div>
-        <h1 class="text-2xl font-semibold text-neutral-900">Dishes</h1>
-        <p class="mt-1 text-sm text-neutral-500">
-          Signed in as
+        <h1 class="text-2xl font-semibold text-neutral-900">Блюда</h1>
+        <!-- <p class="mt-1 text-sm text-neutral-500">
+          Вход выполнен как
           {{ user?.firstName ?? "…" }}
           <span v-if="user?.role" class="text-neutral-400">({{ user.role }})</span>
-        </p>
+        </p> -->
       </div>
       <div class="flex flex-wrap items-center gap-2">
         <button type="button"
           class="cursor-pointer rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-sm text-primary transition hover:border-primary/40 hover:bg-primary/5"
           :disabled="loading" @click="loadDishes">
-          Refresh
+          Обновить
         </button>
         <button type="button"
           class="cursor-pointer rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-sm text-primary transition hover:border-primary/40 hover:bg-primary/5"
           @click="logout">
-          Sign out
+          Выйти
         </button>
       </div>
     </header>
@@ -225,20 +225,20 @@ onMounted(() => {
 
     <UiTable :columns="tableColumns" :rows="data.items" :loading="loading" :page="data.meta.page"
       :total-pages="data.meta.totalPages" :total="data.meta.total" :row-key="(row) => row.id"
-      empty-text="No dishes found with current filters." @update:page="(nextPage) => (filters.page = nextPage)">
+      empty-text="По текущим фильтрам блюда не найдены." @update:page="(nextPage) => (filters.page = nextPage)">
       <template #cell-isAvailable="{ value }">
         <span class="inline-flex rounded-full border px-2 py-0.5 text-xs font-medium" :class="value === true
-            ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-            : value === false
-              ? 'border-red-200 bg-red-50 text-red-700'
-              : 'border-neutral-200 bg-neutral-50 text-neutral-600'
+          ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+          : value === false
+            ? 'border-red-200 bg-red-50 text-red-700'
+            : 'border-neutral-200 bg-neutral-50 text-neutral-600'
           ">
           {{
             value === true
-              ? "Available"
+              ? "Доступно"
               : value === false
-                ? "Unavailable"
-                : "Unknown"
+                ? "Недоступно"
+                : "Неизвестно"
           }}
         </span>
       </template>
