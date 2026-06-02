@@ -26,10 +26,14 @@ type OrderRow = {
   status: string;
   paymentStatus: string;
   totalAmount: string;
+  commission: string;
+  cookPayout: string;
   createdAt: string;
   customer: string;
   customerPhone: string;
   deliveryAddress: string;
+  cookAddress: string;
+  cookMapsUrl: string;
   cook: string;
   cookPhone: string;
   prepTimeSummary: string;
@@ -277,12 +281,9 @@ function pickPhoneFromUser(u: Record<string, unknown> | null): string {
 }
 
 function pickCustomerPhone(item: Record<string, unknown>): string {
-  const fromUser = pickPhoneFromUser(readNestedUser(item));
-  if (fromUser !== "—") return fromUser;
+  // const fromUser = pickPhoneFromUser(readNestedUser(item));
+  // if (fromUser !== "—") return fromUser;
   return (
-    pickPhone(item.customerPhone) ??
-    pickPhone(item.phone) ??
-    pickPhone(item.phoneNumber) ??
     pickPhone(item.contactPhone) ??
     "—"
   );
@@ -319,6 +320,32 @@ function pickDeliveryAddress(item: Record<string, unknown>): string {
   if (details.length) parts.push(details.join(", "));
   if (parts.length === 0) return "—";
   return parts.join(" · ");
+}
+
+function toFiniteNumber(value: unknown): number | null {
+  const n = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+
+function pickCookAddress(item: Record<string, unknown>): {
+  addressLabel: string;
+  mapsUrl: string;
+} {
+  const cook = item.cook;
+  const source =
+    cook && typeof cook === "object" && !Array.isArray(cook)
+      ? (cook as Record<string, unknown>)
+      : item;
+  const lat = toFiniteNumber(source.latitude ?? source.lat);
+  const lng = toFiniteNumber(source.longitude ?? source.lng ?? source.lon);
+  if (lat === null || lng === null) {
+    return { addressLabel: "—", mapsUrl: "" };
+  }
+  const addressLabel = `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
+  return {
+    addressLabel,
+    mapsUrl: `https://www.google.com/maps?q=${lat},${lng}`,
+  };
 }
 
 function pickCookPhone(item: Record<string, unknown>): string {
@@ -457,6 +484,7 @@ function normalizeOrderRow(item: Record<string, unknown>): OrderRow {
   const lineItems = normalizeLineItems(item);
   const status = String(item.status ?? "—");
   const prepTime = buildPrepTimeFields(item, status);
+  const { addressLabel: cookAddress, mapsUrl: cookMapsUrl } = pickCookAddress(item);
   return {
     key: id || orderNumber,
     id: id || orderNumber,
@@ -464,10 +492,14 @@ function normalizeOrderRow(item: Record<string, unknown>): OrderRow {
     status,
     paymentStatus: String(item.paymentStatus ?? item.payment_status ?? "—"),
     totalAmount: formatMoney(item.totalAmount ?? item.total ?? item.amount),
+    commission: formatMoney(item.commission ?? item.platformFee),
+    cookPayout: formatMoney(item.cookPayout),
     createdAt: formatDate(item.createdAt ?? item.created_at),
     customer: pickCustomerLabel(item),
     customerPhone: pickCustomerPhone(item),
     deliveryAddress: pickDeliveryAddress(item),
+    cookAddress,
+    cookMapsUrl,
     cook: pickCookLabel(item),
     cookPhone: pickCookPhone(item),
     ...prepTime,
@@ -557,6 +589,20 @@ const columns: ColumnType<OrderRow>[] = [
     align: "right",
     width: 120,
   },
+  {
+    title: "Комиссия (12%)",
+    dataIndex: "commission",
+    key: "commission",
+    align: "right",
+    width: 130,
+  },
+  {
+    title: "К выплате",
+    dataIndex: "cookPayout",
+    key: "cookPayout",
+    align: "right",
+    width: 120,
+  },
   { title: "Создан", dataIndex: "createdAt", key: "createdAt", width: 170 },
   { title: "Клиент", dataIndex: "customer", key: "customer", ellipsis: true },
   {
@@ -569,6 +615,13 @@ const columns: ColumnType<OrderRow>[] = [
     title: "Адрес доставки",
     dataIndex: "deliveryAddress",
     key: "deliveryAddress",
+    ellipsis: true,
+    width: 220,
+  },
+  {
+    title: "Адрес повора",
+    dataIndex: "cookAddress",
+    key: "cookAddress",
     ellipsis: true,
     width: 220,
   },
@@ -624,7 +677,7 @@ const lineItemColumns: ColumnType<OrderLineItem>[] = [
   },
 ];
 
-const tableScrollX = 1970;
+const tableScrollX = 2220;
 
 const expandable = {
   expandRowByClick: true,
@@ -760,11 +813,24 @@ onMounted(() => {
       <template #bodyCell="{ column, record }">
         <template v-if="column.key === 'status'">
           <a-tag
-            :color="record.status === 'CANCELLED' ? 'danger' : record.status === 'CONFIRMED' ? 'success' : 'default'">{{
+            :color="record.status === 'CANCELLED' ? 'error' : record.status === 'CONFIRMED' ? 'success' : 'default'">{{
               formatOrderStatusLabel(record.status) }}</a-tag>
         </template>
         <template v-else-if="column.key === 'paymentStatus'">
           <a-tag>{{ formatPaymentStatusLabel(record.paymentStatus) }}</a-tag>
+        </template>
+        <template v-else-if="column.key === 'cookAddress'">
+          <a
+            v-if="(record as OrderRow).cookMapsUrl"
+            :href="(record as OrderRow).cookMapsUrl"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="text-primary no-underline hover:underline"
+            @click.stop
+          >
+            {{ (record as OrderRow).cookAddress }}
+          </a>
+          <span v-else>{{ (record as OrderRow).cookAddress }}</span>
         </template>
         <template v-else-if="column.key === 'prepTime'">
           <div class="flex flex-col gap-0.5 text-xs leading-tight">

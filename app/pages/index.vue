@@ -11,11 +11,17 @@ type PlatformStats = {
   awaitingPaymentOrders: number;
   revenueTotal: number;
   revenueToday: number;
+  commissionTotal: number;
+  commissionToday: number;
+  netPayoutTotal: number;
+  netPayoutToday: number;
   recentOrders: Array<{
     id: string;
     orderNumber: string;
     status: string;
     totalAmount: number;
+    commission: number;
+    cookPayout: number;
     createdAt: string;
     cookName: string;
     customerName: string;
@@ -123,6 +129,18 @@ const statCards = computed(() => {
       hint: `${formatMoney(s.revenueToday)} сегодня`,
     },
     {
+      key: "commission",
+      label: "Комиссия платформы (12%)",
+      value: formatMoney(s.commissionTotal),
+      hint: `${formatMoney(s.commissionToday)} сегодня`,
+    },
+    {
+      key: "netPayout",
+      label: "К выплате поварам",
+      value: formatMoney(s.netPayoutTotal),
+      hint: `${formatMoney(s.netPayoutToday)} сегодня`,
+    },
+    {
       key: "awaitingPay",
       label: "Ожидает оплаты",
       value: String(s.awaitingPaymentOrders),
@@ -205,6 +223,12 @@ const statCards = computed(() => {
                 <th class="border-b border-neutral-200 px-4 py-3 text-right font-medium text-neutral-500">
                   Итого
                 </th>
+                <th class="border-b border-neutral-200 px-4 py-3 text-right font-medium text-neutral-500">
+                  Комиссия
+                </th>
+                <th class="border-b border-neutral-200 px-4 py-3 text-right font-medium text-neutral-500">
+                  К выплате
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -222,6 +246,12 @@ const statCards = computed(() => {
                 </td>
                 <td class="whitespace-nowrap px-4 py-3 text-right align-top font-medium">
                   {{ formatMoney(row.totalAmount) }}
+                </td>
+                <td class="whitespace-nowrap px-4 py-3 text-right align-top text-neutral-600">
+                  {{ formatMoney(row.commission) }}
+                </td>
+                <td class="whitespace-nowrap px-4 py-3 text-right align-top text-neutral-600">
+                  {{ formatMoney(row.cookPayout) }}
                 </td>
               </tr>
             </tbody>

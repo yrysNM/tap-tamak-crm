@@ -18,6 +18,8 @@ type VerificationView = {
   verificationStatus: string;
   businessName: string;
   userLabel: string;
+  addressLabel: string;
+  mapsUrl: string;
   rejectionReason: string;
   submittedAtLabel: string;
   imageUrls: string[];
@@ -255,6 +257,27 @@ function extractFromDocuments(
   };
 }
 
+function toFiniteNumber(value: unknown): number | null {
+  const n = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+
+function cookAddressFrom(item: Record<string, unknown>): {
+  addressLabel: string;
+  mapsUrl: string;
+} {
+  const lat = toFiniteNumber(item.latitude ?? item.lat);
+  const lng = toFiniteNumber(item.longitude ?? item.lng ?? item.lon);
+  if (lat === null || lng === null) {
+    return { addressLabel: "", mapsUrl: "" };
+  }
+  const addressLabel = `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
+  return {
+    addressLabel,
+    mapsUrl: `https://www.google.com/maps?q=${lat},${lng}`,
+  };
+}
+
 function userLabelFrom(user: unknown): string {
   if (user == null || typeof user !== "object") return "";
   const u = user as Record<string, unknown>;
@@ -284,11 +307,15 @@ function normalizeCookItem(
     "verificationRejectionReason",
   ]);
 
+  const { addressLabel, mapsUrl } = cookAddressFrom(item);
+
   return {
     cookId,
     verificationStatus,
     businessName,
     userLabel: userLabelFrom(item.user),
+    addressLabel,
+    mapsUrl,
     rejectionReason: extracted.rejectionReason || topRejection,
     submittedAtLabel: extracted.submittedAtLabel,
     imageUrls: extracted.imageUrls,
@@ -498,6 +525,19 @@ onMounted(() => {
                 </h2>
                 <p v-if="cook.userLabel" class="mt-1 text-sm text-neutral-600">
                   {{ cook.userLabel }}
+                </p>
+                <dl v-if="cook.addressLabel" class="mt-2 m-0 text-sm">
+                  <dt class="inline text-neutral-500">Адрес кухни:</dt>
+                  <dd class="inline m-0 ml-1 text-neutral-900">
+                    <a v-if="cook.mapsUrl" :href="cook.mapsUrl" target="_blank" rel="noopener noreferrer"
+                      class="text-primary no-underline hover:underline">
+                      {{ cook.addressLabel }}
+                    </a>
+                    <span v-else>{{ cook.addressLabel }}</span>
+                  </dd>
+                </dl>
+                <p v-else class="mt-2 mb-0 text-sm text-neutral-500">
+                  Адрес кухни не указан
                 </p>
                 <p class="mt-1 font-mono text-xs text-neutral-400">
                   {{ cook.cookId }}
