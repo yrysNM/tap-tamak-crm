@@ -17,6 +17,7 @@ type LoginResponse = {
 
 const phone = ref("");
 const password = ref("");
+const showPassword = ref(false);
 const errorMsg = ref("");
 const pending = ref(false);
 
@@ -76,9 +77,31 @@ async function onSubmit() {
           <div>
             <label for="password"
               class="mb-1.5 block text-xs font-medium uppercase tracking-wide text-neutral-500">Пароль</label>
-            <input id="password" v-model="password" type="password" name="password" autocomplete="current-password"
-              required
-              class="w-full rounded-lg border border-neutral-200 px-3 py-2.5 text-sm text-neutral-900 outline-none ring-primary/30 transition placeholder:text-neutral-400 focus:border-primary focus:ring-2" />
+            <div class="relative">
+              <input id="password" v-model="password" :type="showPassword ? 'text' : 'password'" name="password"
+                autocomplete="current-password" required
+                class="w-full rounded-lg border border-neutral-200 px-3 py-2.5 pr-10 text-sm text-neutral-900 outline-none ring-primary/30 transition placeholder:text-neutral-400 focus:border-primary focus:ring-2" />
+              <button type="button"
+                class="absolute inset-y-0 right-0 flex items-center px-3 text-neutral-400 transition hover:text-neutral-600"
+                :aria-label="showPassword ? 'Скрыть пароль' : 'Показать пароль'"
+                @click="showPassword = !showPassword">
+                <svg v-if="!showPassword" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
+                  stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"
+                  class="h-4 w-4" aria-hidden="true">
+                  <path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" />
+                  <circle cx="12" cy="12" r="3" />
+                </svg>
+                <svg v-else xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                  stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4" aria-hidden="true">
+                  <path
+                    d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49" />
+                  <path d="M14.084 14.158a3 3 0 0 1-4.242-4.242" />
+                  <path
+                    d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143" />
+                  <path d="m2 2 20 20" />
+                </svg>
+              </button>
+            </div>
           </div>
         </div>
 
