@@ -24,6 +24,7 @@ type OrderRow = {
   id: string;
   orderNumber: string;
   status: string;
+  rejectionReason: string;
   paymentStatus: string;
   totalAmount: string;
   commission: string;
@@ -490,6 +491,8 @@ function normalizeOrderRow(item: Record<string, unknown>): OrderRow {
     id: id || orderNumber,
     orderNumber,
     status,
+    rejectionReason:
+      pickTextField(item, "rejectionReason", "rejection_reason") ?? "",
     paymentStatus: String(item.paymentStatus ?? item.payment_status ?? "—"),
     totalAmount: formatMoney(item.totalAmount ?? item.total ?? item.amount),
     commission: formatMoney(item.commission ?? item.platformFee),
@@ -580,7 +583,7 @@ async function loadOrders() {
 
 const columns: ColumnType<OrderRow>[] = [
   { title: "Заказ №", dataIndex: "orderNumber", key: "orderNumber", width: 120 },
-  { title: "Статус", dataIndex: "status", key: "status", width: 160 },
+  { title: "Статус", dataIndex: "status", key: "status", width: 200 },
   { title: "Оплата", dataIndex: "paymentStatus", key: "paymentStatus", width: 120 },
   {
     title: "Итого",
@@ -812,22 +815,23 @@ onMounted(() => {
       </template>
       <template #bodyCell="{ column, record }">
         <template v-if="column.key === 'status'">
-          <a-tag
-            :color="record.status === 'CANCELLED' ? 'error' : record.status === 'CONFIRMED' ? 'success' : 'default'">{{
-              formatOrderStatusLabel(record.status) }}</a-tag>
+          <div class="flex flex-col gap-1">
+            <a-tag
+              :color="record.status === 'CANCELLED' ? 'error' : record.status === 'CONFIRMED' ? 'success' : 'default'"
+              class="text-center">{{
+                formatOrderStatusLabel(record.status) }}</a-tag>
+            <span v-if="record.status === 'CANCELLED' && (record as OrderRow).rejectionReason"
+              class="text-xs leading-snug text-neutral-500">
+              {{ (record as OrderRow).rejectionReason }}
+            </span>
+          </div>
         </template>
         <template v-else-if="column.key === 'paymentStatus'">
           <a-tag>{{ formatPaymentStatusLabel(record.paymentStatus) }}</a-tag>
         </template>
         <template v-else-if="column.key === 'cookAddress'">
-          <a
-            v-if="(record as OrderRow).cookMapsUrl"
-            :href="(record as OrderRow).cookMapsUrl"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="text-primary no-underline hover:underline"
-            @click.stop
-          >
+          <a v-if="(record as OrderRow).cookMapsUrl" :href="(record as OrderRow).cookMapsUrl" target="_blank"
+            rel="noopener noreferrer" class="text-primary no-underline hover:underline" @click.stop>
             {{ (record as OrderRow).cookAddress }}
           </a>
           <span v-else>{{ (record as OrderRow).cookAddress }}</span>
