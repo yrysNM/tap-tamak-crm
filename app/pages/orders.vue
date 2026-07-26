@@ -305,20 +305,20 @@ function pickDeliveryAddress(item: Record<string, unknown>): string {
   const parts: string[] = [];
   if (main) parts.push(main);
 
-  const detailLabels: { label: string; keys: string[] }[] = [
-    { label: "Подъезд", keys: ["entrance"] },
-    { label: "Домофон", keys: ["intercom"] },
-    { label: "Этаж", keys: ["floor"] },
-    { label: "Кв.", keys: ["apartment", "apt"] },
-  ];
-  const details = detailLabels
-    .map(({ label, keys }) => {
-      const value = pickTextField(item, ...keys);
-      return value ? `${label}: ${value}` : null;
-    })
-    .filter((x): x is string => x != null);
+  // const detailLabels: { label: string; keys: string[] }[] = [
+  //   { label: "Подъезд", keys: ["entrance"] },
+  //   { label: "Домофон", keys: ["intercom"] },
+  //   { label: "Этаж", keys: ["floor"] },
+  //   { label: "Кв.", keys: ["apartment", "apt"] },
+  // ];
+  // const details = detailLabels
+  //   .map(({ label, keys }) => {
+  //     const value = pickTextField(item, ...keys);
+  //     return value ? `${label}: ${value}` : null;
+  //   })
+  //   .filter((x): x is string => x != null);
 
-  if (details.length) parts.push(details.join(", "));
+  // if (details.length) parts.push(details.join(", "));
   if (parts.length === 0) return "—";
   return parts.join(" · ");
 }
@@ -582,70 +582,59 @@ async function loadOrders() {
 }
 
 const columns: ColumnType<OrderRow>[] = [
-  { title: "Заказ №", dataIndex: "orderNumber", key: "orderNumber", width: 120 },
-  { title: "Статус", dataIndex: "status", key: "status", width: 200 },
-  { title: "Оплата", dataIndex: "paymentStatus", key: "paymentStatus", width: 120 },
+  { title: "Заказ №", dataIndex: "orderNumber", key: "orderNumber", },
+  { title: "Статус", dataIndex: "status", key: "status", },
+  { title: "Оплата", dataIndex: "paymentStatus", key: "paymentStatus", },
   {
     title: "Итого",
     dataIndex: "totalAmount",
     key: "totalAmount",
     align: "right",
-    width: 120,
   },
   {
     title: "Комиссия (12%)",
     dataIndex: "commission",
     key: "commission",
     align: "right",
-    width: 130,
   },
   {
     title: "К выплате",
     dataIndex: "cookPayout",
     key: "cookPayout",
     align: "right",
-    width: 120,
   },
-  { title: "Создан", dataIndex: "createdAt", key: "createdAt", width: 170 },
-  { title: "Клиент", dataIndex: "customer", key: "customer", ellipsis: true },
+  { title: "Клиент", dataIndex: "customer", key: "customer", },
   {
     title: "Телефон клиента",
     dataIndex: "customerPhone",
     key: "customerPhone",
-    width: 140,
   },
   {
     title: "Адрес доставки",
     dataIndex: "deliveryAddress",
     key: "deliveryAddress",
-    ellipsis: true,
-    width: 220,
   },
   {
     title: "Адрес повора",
     dataIndex: "cookAddress",
     key: "cookAddress",
-    ellipsis: true,
-    width: 220,
   },
-  { title: "Повар", dataIndex: "cook", key: "cook", ellipsis: true },
+  { title: "Повар", dataIndex: "cook", key: "cook", },
   {
     title: "Телефон повара",
     dataIndex: "cookPhone",
     key: "cookPhone",
-    width: 140,
   },
   {
     title: "Время готовки",
     key: "prepTime",
-    width: 220,
   },
   {
     title: "Позиции",
     dataIndex: "itemsSummary",
     key: "itemsSummary",
-    ellipsis: true,
   },
+  { title: "Создан", dataIndex: "createdAt", key: "createdAt", width: 170 },
   {
     title: "",
     key: "actions",
