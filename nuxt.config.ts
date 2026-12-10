@@ -32,9 +32,9 @@ export default defineNuxtConfig({
     tildaPublicKey: 'f4w0hauo1zihex93z7jv',
     tildaSecretKey: '38dc28a0468316131884',
     tildaProjectId: '22843143',
-    /** GitHub repo whose Releases hold the Android APKs shown on /downloads. */
-    appReleasesRepo: 'yrysNM/tap-tamak-crm',
-    /** Optional GitHub token (private repo or higher API rate limit). */
-    githubToken: '',
+    /** Folder with Android builds (*.apk) shown on /downloads. Mounted from the VM: ./data/apk */
+    apkDir: '/data/apk',
+    /** Backend URL as seen from the CRM server (docker: http://api:3000). Empty = public apiBase. */
+    apiInternalBase: '',
   },
 })
