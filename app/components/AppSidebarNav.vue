@@ -22,6 +22,7 @@ const ICONS: Record<string, string[]> = {
     "M20 19v-1a3 3 0 0 0-2-2.8",
     "M16 4.2a3 3 0 0 1 0 5.6",
   ],
+  downloads: ["M12 4v11", "m7 10 5 5 5-5", "M5 20h14"],
 };
 
 const navItems = [
@@ -34,6 +35,7 @@ const navItems = [
   { to: "/menus", label: "Меню", key: "menus" },
   { to: "/gallery", label: "Галерея", key: "gallery" },
   { to: "/users", label: "Пользователи", key: "users" },
+  { to: "/downloads", label: "Приложение (APK)", key: "downloads" },
 ] as const;
 
 function isActive(path: string) {
