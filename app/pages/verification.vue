@@ -20,6 +20,8 @@ type VerificationView = {
   userLabel: string;
   addressLabel: string;
   mapsUrl: string;
+  lat: number | null;
+  lng: number | null;
   rejectionReason: string;
   submittedAtLabel: string;
   imageUrls: string[];
@@ -262,19 +264,27 @@ function toFiniteNumber(value: unknown): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+const ADDRESS_PENDING_LABEL = "Определяем адрес…";
+const ADDRESS_UNKNOWN_LABEL = "Точка на карте";
+
+/** The cook stores only coordinates; the readable address comes from `/geo/reverse`. */
 function cookAddressFrom(item: Record<string, unknown>): {
   addressLabel: string;
   mapsUrl: string;
+  lat: number | null;
+  lng: number | null;
 } {
   const lat = toFiniteNumber(item.latitude ?? item.lat);
   const lng = toFiniteNumber(item.longitude ?? item.lng ?? item.lon);
   if (lat === null || lng === null) {
-    return { addressLabel: "", mapsUrl: "" };
+    return { addressLabel: "", mapsUrl: "", lat: null, lng: null };
   }
-  const addressLabel = `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
   return {
-    addressLabel,
-    mapsUrl: `https://www.google.com/maps?q=${lat},${lng}`,
+    addressLabel: ADDRESS_PENDING_LABEL,
+    // 2GIS takes longitude first.
+    mapsUrl: `https://2gis.kz/almaty/geo/${lng}%2C${lat}`,
+    lat,
+    lng,
   };
 }
 
@@ -307,7 +317,7 @@ function normalizeCookItem(
     "verificationRejectionReason",
   ]);
 
-  const { addressLabel, mapsUrl } = cookAddressFrom(item);
+  const { addressLabel, mapsUrl, lat, lng } = cookAddressFrom(item);
 
   return {
     cookId,
@@ -316,6 +326,8 @@ function normalizeCookItem(
     userLabel: userLabelFrom(item.user),
     addressLabel,
     mapsUrl,
+    lat,
+    lng,
     rejectionReason: extracted.rejectionReason || topRejection,
     submittedAtLabel: extracted.submittedAtLabel,
     imageUrls: extracted.imageUrls,
@@ -440,6 +452,35 @@ async function saveVerificationStatus() {
   }
 }
 
+const addressCache = new Map<string, string>();
+
+async function reverseGeocode(lat: number, lng: number): Promise<string> {
+  const key = `${lat},${lng}`;
+  const cached = addressCache.get(key);
+  if (cached) return cached;
+  try {
+    const raw = await $fetch<unknown>(`${base.value}/api/v1/geo/reverse`, {
+      query: { lat, lng, lang: "ru" },
+    });
+    const name = unwrapData<Record<string, unknown>>(raw)?.displayName;
+    if (typeof name === "string" && name.trim()) {
+      addressCache.set(key, name.trim());
+      return name.trim();
+    }
+  } catch {
+    // Geocoder down: fall through to the generic label, the map link still works.
+  }
+  return ADDRESS_UNKNOWN_LABEL;
+}
+
+/** One request at a time to stay inside the geocoder's rate limit. */
+async function resolveAddresses(list: VerificationView[]) {
+  for (const cook of list) {
+    if (cook.lat === null || cook.lng === null) continue;
+    cook.addressLabel = await reverseGeocode(cook.lat, cook.lng);
+  }
+}
+
 async function loadVerification() {
   listError.value = "";
   listPending.value = true;
@@ -451,6 +492,7 @@ async function loadVerification() {
     const res = await fetchWithAuthRetry<unknown>(verificationUrl.value);
     cooks.value = cooksFromResponse(res, base.value);
     listMeta.value = listMetaFromResponse(res);
+    void resolveAddresses(cooks.value);
   } catch (e) {
     listError.value = errMessage(e);
     cooks.value = [];
@@ -625,16 +667,8 @@ onMounted(() => {
           {{ targetCook.businessName }} · {{ targetCook.cookId }}
         </p>
 
-        <label class="mt-4 block text-sm font-medium text-neutral-700">
-          Новый статус
-        </label>
-        <select v-model="nextStatus"
-          class="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm text-neutral-900 focus:border-primary focus:outline-none"
-          :disabled="updatePending">
-          <option v-for="status in VERIFICATION_STATUS_OPTIONS" :key="status" :value="status">
-            {{ formatVerificationStatusLabel(status) }}
-          </option>
-        </select>
+        <UiSelect v-model="nextStatus" label="Новый статус" class="mt-4" :disabled="updatePending"
+          :options="VERIFICATION_STATUS_OPTIONS.map((s) => ({ value: s, label: formatVerificationStatusLabel(s), dot: CRM_VERIFICATION_STATUS_DOT[s] }))" />
 
         <div v-if="nextStatus === VerificationStatus.REJECTED" class="mt-4">
           <label for="rejectionReason" class="block text-sm font-medium text-neutral-700">

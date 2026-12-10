@@ -209,16 +209,8 @@ onMounted(() => {
           <input v-model="filters.to" type="date"
             class="rounded-lg border border-neutral-300 px-3 py-2 text-sm text-neutral-900 focus:border-primary focus:outline-none" />
         </label>
-        <label class="flex flex-col gap-1 text-xs text-neutral-600">
-          Лимит
-          <select v-model.number="filters.limit"
-            class="rounded-lg border border-neutral-300 px-3 py-2 text-sm text-neutral-900 focus:border-primary focus:outline-none">
-            <option :value="10">10</option>
-            <option :value="20">20</option>
-            <option :value="50">50</option>
-            <option :value="100">100</option>
-          </select>
-        </label>
+        <UiSelect v-model="filters.limit" label="На странице" class="w-32"
+          :options="[10, 20, 50, 100].map((n) => ({ value: n, label: String(n) }))" />
         <div class="flex items-end gap-2">
           <button type="button"
             class="cursor-pointer rounded-lg border border-primary bg-primary px-3 py-2 text-sm font-medium text-white transition hover:bg-primary/90"
