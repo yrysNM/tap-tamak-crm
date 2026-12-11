@@ -5,6 +5,11 @@ export default defineNuxtConfig({
   app: {
     head: {
       htmlAttrs: { lang: 'ru' },
+      title: 'TapTamaq Admin',
+      link: [
+        { rel: 'icon', type: 'image/x-icon', href: '/favicon.ico' },
+        { rel: 'apple-touch-icon', href: '/apple-touch-icon.png' },
+      ],
     },
   },
   css: ['ant-design-vue/dist/reset.css'],
@@ -17,7 +22,7 @@ export default defineNuxtConfig({
       apiBase:
         process.env.NUXT_PUBLIC_API_BASE ??
         (process.env.NODE_ENV === 'production'
-          ? 'https://tap-tamak-production.up.railway.app'
+          ? 'https://api.taptamak.duckdns.org'
           : 'http://localhost:3000'),
     },
     sessionSecret: '',

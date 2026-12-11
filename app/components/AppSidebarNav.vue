@@ -1,13 +1,35 @@
 <script setup lang="ts">
-const route = useRoute();
+const emit = defineEmits<{ navigate: [] }>();
 
-const logoSrc =
-  "https://tap-tamak-production.up.railway.app/api/v1/uploads/gallery/69709a03-994f-4065-8fbd-092fb1e39db0.png";
+const route = useRoute();
+const { user, logout } = useAuth();
+
+const logoSrc = "/logo.png";
+
+/** SVG path data per icon (24x24 viewBox, stroke icons). */
+const ICONS: Record<string, string[]> = {
+  dashboard: ["M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6H10v6H5a1 1 0 0 1-1-1v-9.5Z"],
+  orders: ["M7 4h10l1 3H6l1-3Z", "M6 8h12v10a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V8Z", "M10 12h4"],
+  verification: ["M7 3h10v18H7V3Z", "M9 7h6M9 11h6M9 15h4"],
+  leads: ["M4 6h16v12H4z", "m4 7 8 6 8-6"],
+  moderation: ["M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.5 7-10V6l-7-3Z", "M12 8v5M12 16h.01"],
+  dishes: ["M5 11c1.5-4 12.5-4 14 0v1H5v-1Z", "M8 14v3a4 4 0 0 0 8 0v-3"],
+  menus: ["M6 4h12v16H6z", "M9 8h6M9 12h6M9 16h4"],
+  gallery: ["M4 5h16v14H4z", "m4 16 5-5 4 4 3-3 4 4"],
+  users: [
+    "M16 19v-1a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v1",
+    "M10 5a3 3 0 1 1 0 6 3 3 0 0 1 0-6Z",
+    "M20 19v-1a3 3 0 0 0-2-2.8",
+    "M16 4.2a3 3 0 0 1 0 5.6",
+  ],
+};
 
 const navItems = [
   { to: "/", label: "Панель управления", key: "dashboard" },
-  { to: "/verification", label: "Верификация", key: "verification" },
   { to: "/orders", label: "Заказы", key: "orders" },
+  { to: "/verification", label: "Верификация", key: "verification" },
+  { to: "/leads", label: "Заявки поваров", key: "leads" },
+  { to: "/moderation", label: "Модерация", key: "moderation" },
   { to: "/dishes", label: "Блюда", key: "dishes" },
   { to: "/menus", label: "Меню", key: "menus" },
   { to: "/gallery", label: "Галерея", key: "gallery" },
@@ -21,108 +43,36 @@ function isActive(path: string) {
 </script>
 
 <template>
-  <aside class="flex h-full min-h-0 w-full max-w-[320px] shrink-0 flex-col font-sans text-[#2f2f2f] lg:max-w-[284px]"
-    aria-label="Tap Tamak CRM — панель управления">
-    <div
-      class="flex min-h-0 flex-1 flex-col rounded-[28px] border border-[rgba(236,230,216,0.9)] bg-[rgba(255,255,255,0.72)] p-[18px] shadow-[0px_10px_30px_0px_rgba(46,46,46,0.06)] backdrop-blur-[5px] lg:my-4 lg:ml-4 lg:min-h-[calc(100vh-2rem)]">
-      <header class="mb-6 flex gap-3">
-        <div
-          class="flex h-[46px] w-[47px] shrink-0 items-center justify-center rounded-[14px] border border-[rgba(0,0,0,0.06)] bg-[#f8f6f0] shadow-[0px_8px_20px_0px_rgba(107,142,35,0.25)]">
-          <div class="relative h-[26px] w-[24px] overflow-hidden">
-            <img :src="logoSrc" alt="" width="24" height="26"
-              class="absolute left-1/2 top-1/2 h-[180%] w-[170%] max-w-none -translate-x-1/2 -translate-y-1/2 object-contain" />
-          </div>
-        </div>
-        <div class="min-w-0 pt-0.5">
-          <p class="text-[17px] font-bold leading-tight tracking-tight text-[#2f2f2f]">
-            TapTamaq Admin
-          </p>
-          <p class="mt-0.5 text-[11px] leading-snug text-[#777]">
-            Консоль Tap Tamak CRM
-          </p>
-        </div>
-      </header>
-
-      <nav class="flex min-h-0 flex-1 flex-col gap-2" aria-label="Primary">
-        <NuxtLink v-for="item in navItems" :key="item.key" :to="item.to"
-          class="group flex h-[62px] items-center gap-3 rounded-2xl px-3.5 no-underline transition-colors" :class="isActive(item.to)
-            ? 'bg-[rgba(107,142,35,0.12)] text-[#6b8e23]'
-            : 'text-[#4a4a4a] hover:bg-neutral-50'
-            ">
-          <span class="flex size-[34px] shrink-0 items-center justify-center rounded-xl transition-colors" :class="isActive(item.to)
-            ? 'bg-[rgba(107,142,35,0.14)] text-[#6b8e23]'
-            : 'bg-[#f8f6f0] text-[#4a4a4a] group-hover:bg-[#f0ede4]'
-            ">
-            <!-- icons: 20x20 viewBox -->
-            <svg v-if="item.key === 'dashboard'" class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-              stroke-width="1.75" aria-hidden="true">
-              <path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6H10v6H5a1 1 0 0 1-1-1v-9.5Z" />
-            </svg>
-            <svg v-else-if="item.key === 'verification'" class="size-5" viewBox="0 0 24 24" fill="none"
-              stroke="currentColor" stroke-width="1.75" aria-hidden="true">
-              <path d="M7 3h10v18H7V3Z" />
-              <path d="M9 7h6M9 11h6M9 15h4" />
-            </svg>
-            <svg v-else-if="item.key === 'orders'" class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-              stroke-width="1.75" aria-hidden="true">
-              <path d="M7 4h10l1 3H6l1-3Z" />
-              <path d="M6 8h12v10a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V8Z" />
-              <path d="M10 12h4" />
-            </svg>
-            <svg v-else-if="item.key === 'dishes'" class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-              stroke-width="1.75" aria-hidden="true">
-              <path d="M5 11c1.5-4 12.5-4 14 0v1H5v-1Z" />
-              <path d="M8 14v3a4 4 0 0 0 8 0v-3" />
-            </svg>
-            <svg v-else-if="item.key === 'menus'" class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-              stroke-width="1.75" aria-hidden="true">
-              <path d="M6 4h12v16H6z" />
-              <path d="M9 8h6M9 12h6M9 16h4" />
-            </svg>
-            <svg v-else-if="item.key === 'users'" class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-              stroke-width="1.75" aria-hidden="true">
-              <path d="M16 19v-1a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v1" />
-              <circle cx="10" cy="8" r="3" />
-              <path d="M20 19v-1a3 3 0 0 0-2-2.8" />
-              <path d="M16 4.2a3 3 0 0 1 0 5.6" />
-            </svg>
-            <svg v-else class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"
-              aria-hidden="true">
-              <rect x="4" y="5" width="16" height="14" rx="2" />
-              <circle cx="9" cy="10" r="1.2" fill="currentColor" stroke="none" />
-              <path d="m15 14-2 2-1-1" />
-            </svg>
-          </span>
-          <span class="truncate text-left text-[14.5px] font-bold leading-none tracking-tight">
-            {{ item.label }}
-          </span>
-        </NuxtLink>
-      </nav>
-
-      <div
-        class="mt-6 rounded-[22px] border border-[#ece6d8] bg-gradient-to-b from-white to-[#fcfaf5] p-4 shadow-[0px_10px_15px_rgba(46,46,46,0.06)]">
-        <div class="flex gap-3">
-          <div
-            class="flex h-[46px] w-[39px] shrink-0 items-center justify-center rounded-[14px] bg-gradient-to-br from-[#ffd7b0] to-[#ffc082] text-[15px] font-bold text-[#8a4d16]"
-            aria-hidden="true">
-            TT
-          </div>
-          <div class="min-w-0">
-            <p class="text-[14.5px] font-bold leading-tight text-[#2e2e2e]">
-              Admin
-            </p>
-            <p class="mt-0.5 text-[11px] leading-snug text-[#777]">
-              Operations access
-            </p>
-          </div>
-        </div>
-        <div class="mt-3 flex items-center gap-2 rounded-full bg-[rgba(107,142,35,0.1)] px-3 py-2.5">
-          <span class="size-[6px] shrink-0 rounded-sm bg-[#6b8e23]" aria-hidden="true" />
-          <p class="text-[11px] font-bold leading-snug text-[#6b8e23]">
-            All systems operational
-          </p>
-        </div>
+  <aside class="flex h-full w-full flex-col font-sans text-[#2f2f2f]" aria-label="Tap Tamak CRM">
+    <header class="mb-4 flex items-center gap-3 px-1">
+      <img :src="logoSrc" alt="TapTamaq" width="44" height="44" class="h-11 w-11 shrink-0 object-contain" />
+      <div class="min-w-0">
+        <p class="m-0 text-base font-bold leading-tight">TapTamaq Admin</p>
+        <p v-if="user" class="m-0 truncate text-xs text-neutral-500">{{ user.firstName }}</p>
       </div>
-    </div>
+    </header>
+
+    <nav class="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto" aria-label="Основное меню">
+      <NuxtLink v-for="item in navItems" :key="item.key" :to="item.to"
+        class="flex h-11 items-center gap-3 rounded-xl px-3 text-[14.5px] font-semibold no-underline transition-colors"
+        :class="isActive(item.to) ? 'bg-[#0d6a99]/10 text-[#0d6a99]' : 'text-[#4a4a4a] hover:bg-neutral-100'"
+        @click="emit('navigate')">
+        <svg class="size-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"
+          stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path v-for="(d, i) in ICONS[item.key]" :key="i" :d="d" />
+        </svg>
+        <span class="truncate">{{ item.label }}</span>
+      </NuxtLink>
+    </nav>
+
+    <button type="button"
+      class="mt-3 flex h-11 cursor-pointer items-center gap-3 rounded-xl border-0 bg-transparent px-3 text-[14.5px] font-semibold text-neutral-500 hover:bg-neutral-100"
+      @click="logout">
+      <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"
+        stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11" />
+      </svg>
+      Выйти
+    </button>
   </aside>
 </template>

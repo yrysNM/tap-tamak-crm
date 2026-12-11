@@ -236,32 +236,10 @@ onMounted(() => {
           @keydown.enter.prevent="applyFilters"
         />
       </label>
-      <label class="flex min-w-[10rem] flex-col gap-1 text-xs text-neutral-500">
-        Роль
-        <select
-          v-model="filters.role"
-          class="rounded-lg border border-neutral-200 px-3 py-2 text-sm text-neutral-900"
-        >
-          <option v-for="opt in roleOptions" :key="opt.value" :value="opt.value">
-            {{ opt.label }}
-          </option>
-        </select>
-      </label>
-      <label class="flex min-w-[10rem] flex-col gap-1 text-xs text-neutral-500">
-        Статус
-        <select
-          v-model="filters.isActive"
-          class="rounded-lg border border-neutral-200 px-3 py-2 text-sm text-neutral-900"
-        >
-          <option
-            v-for="opt in statusOptions"
-            :key="opt.value || 'all'"
-            :value="opt.value"
-          >
-            {{ opt.label }}
-          </option>
-        </select>
-      </label>
+      <UiSelect v-model="filters.role" label="Роль" :options="roleOptions" class="min-w-[10rem]"
+        @change="applyFilters" />
+      <UiSelect v-model="filters.isActive" label="Статус" :options="statusOptions" class="min-w-[10rem]"
+        @change="applyFilters" />
       <div class="flex gap-2 pb-0.5">
         <button
           type="button"

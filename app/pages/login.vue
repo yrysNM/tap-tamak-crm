@@ -58,6 +58,7 @@ async function onSubmit() {
 <template>
   <div class="flex min-h-screen flex-col items-center justify-center bg-neutral-50 px-4 py-10 sm:px-6">
     <div class="w-full max-w-md">
+      <img src="/logo.png" alt="TapTamaq" width="96" height="96" class="mx-auto mb-4 block h-24 w-24 object-contain" />
       <h1 class="mb-1 text-center text-2xl font-semibold text-neutral-900">
         CRM для поваров
       </h1>

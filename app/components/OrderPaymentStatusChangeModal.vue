@@ -23,6 +23,7 @@ const base = useApiBase();
 const statusOptions = PAYMENT_STATUSES.map((s) => ({
   value: s,
   label: formatPaymentStatusLabel(s),
+  dot: CRM_PAYMENT_STATUS_DOT[s],
 }));
 
 const selectedStatus = ref<PaymentStatus>("PENDING");
@@ -103,10 +104,8 @@ async function handleSubmit() {
     <a-alert v-if="error" type="error" :message="error" show-icon class="mb-4" />
 
     <a-form layout="vertical" @submit.prevent="handleSubmit">
-      <a-form-item label="Статус оплаты" required>
-        <a-select v-model:value="selectedStatus" :options="statusOptions" class="w-full" :disabled="saving || !order"
-          placeholder="Выберите статус оплаты" />
-      </a-form-item>
+      <UiSelect v-model="selectedStatus" label="Статус" :options="statusOptions" :disabled="saving || !order"
+        placeholder="Выберите статус" />
     </a-form>
 
     <template #footer>

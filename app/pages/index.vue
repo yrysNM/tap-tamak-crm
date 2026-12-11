@@ -236,7 +236,7 @@ const statCards = computed(() => {
                 <td class="whitespace-nowrap px-4 py-3 align-top text-neutral-600">
                   {{ formatDate(row.createdAt) }}
                 </td>
-                <td class="px-4 py-3 align-top font-mono text-xs">{{ row.orderNumber }}</td>
+                <td class="px-4 py-3 align-top font-mono text-xs"><NuxtLink :to="`/orders?order=${row.id}`">{{ row.orderNumber }}</NuxtLink></td>
                 <td class="px-4 py-3 align-top">{{ row.customerName }}</td>
                 <td class="px-4 py-3 align-top">{{ row.cookName }}</td>
                 <td class="px-4 py-3 align-top">
