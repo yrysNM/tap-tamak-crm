@@ -18,7 +18,10 @@ const props = withDefaults(
     page?: number;
     totalPages?: number;
     total?: number;
+    /** Rows per page, so the № column keeps counting on page 2+. */
+    pageSize?: number;
     showPagination?: boolean;
+    showIndex?: boolean;
   }>(),
   {
     loading: false,
@@ -26,7 +29,9 @@ const props = withDefaults(
     page: 1,
     totalPages: 1,
     total: 0,
+    pageSize: undefined,
     showPagination: true,
+    showIndex: true,
   },
 );
 
@@ -50,6 +55,12 @@ function fallbackDisplay(value: unknown) {
   return String(value);
 }
 
+const colCount = computed(() => props.columns.length + (props.showIndex ? 1 : 0));
+
+function rowNumber(rowIndex: number) {
+  return (Math.max(props.page, 1) - 1) * (props.pageSize ?? props.rows.length) + rowIndex + 1;
+}
+
 const canGoPrev = computed(() => props.page > 1);
 const canGoNext = computed(() => props.page < props.totalPages);
 
@@ -66,6 +77,10 @@ function setPage(next: number) {
       <table class="w-full border-collapse text-sm">
         <thead>
           <tr>
+            <th v-if="showIndex"
+              class="w-12 border-b border-neutral-200 px-4 py-3 text-right font-medium text-neutral-500">
+              №
+            </th>
             <th v-for="col in columns" :key="col.key"
               class="border-b border-neutral-200 px-4 py-3 font-medium text-neutral-500"
               :class="[alignClass(col.align), col.headerClass]">
@@ -76,14 +91,14 @@ function setPage(next: number) {
 
         <tbody>
           <tr v-if="loading">
-            <td :colspan="columns.length" class="px-4 py-6 text-center text-sm text-neutral-500">
+            <td :colspan="colCount" class="px-4 py-6 text-center text-sm text-neutral-500">
               Загрузка…
             </td>
           </tr>
 
           <template v-else>
             <tr v-if="!rows.length">
-              <td :colspan="columns.length" class="px-4 py-6 text-center text-sm text-neutral-500">
+              <td :colspan="colCount" class="px-4 py-6 text-center text-sm text-neutral-500">
                 <slot name="empty">
                   {{ emptyText }}
                 </slot>
@@ -92,6 +107,9 @@ function setPage(next: number) {
 
             <tr v-for="(row, rowIndex) in rows" v-else :key="rowKey ? rowKey(row, rowIndex) : rowIndex"
               class="border-b border-neutral-100 last:border-b-0">
+              <td v-if="showIndex" class="w-12 px-4 py-3 text-right align-top tabular-nums text-neutral-400">
+                {{ rowNumber(rowIndex) }}
+              </td>
               <td v-for="col in columns" :key="col.key" class="px-4 py-3 align-top"
                 :class="[alignClass(col.align), col.cellClass]">
                 <slot :name="`cell-${col.key}`" :row="row" :value="cellValue(row, col)">

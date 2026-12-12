@@ -141,7 +141,11 @@ watch(drawerOpen, (open) => {
 });
 
 const columns: ColumnType<OrderRow>[] = [
-  { title: "№", dataIndex: "orderNumber", key: "orderNumber", width: 110 },
+  {
+    title: "№", key: "index", width: 56, align: "right",
+    customRender: ({ index }) => (meta.value.page - 1) * meta.value.limit + index + 1,
+  },
+  { title: "Заказ", dataIndex: "orderNumber", key: "orderNumber", width: 190 },
   { title: "Статус", key: "status", width: 190 },
   { title: "Сумма", dataIndex: "total", key: "total", align: "right", width: 120 },
   { title: "Клиент", key: "customer" },
@@ -183,7 +187,7 @@ onMounted(() => {
     <!-- Desktop table -->
     <div class="hidden md:block">
       <a-table size="middle" row-key="id" :columns="columns" :data-source="rows" :loading="loading"
-        :pagination="false" :custom-row="customRow">
+        :pagination="false" :custom-row="customRow" :scroll="{ x: 1100 }">
         <template #bodyCell="{ column, record }">
           <template v-if="column.key === 'status'">
             <div class="flex flex-wrap gap-1">

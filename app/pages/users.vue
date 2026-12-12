@@ -232,7 +232,7 @@ onMounted(() => {
           v-model="filters.search"
           type="search"
           placeholder="Телефон, имя, email"
-          class="rounded-lg border border-neutral-200 px-3 py-2 text-sm text-neutral-900"
+          class="h-10 rounded-lg border border-neutral-200 px-3 text-sm text-neutral-900"
           @keydown.enter.prevent="applyFilters"
         />
       </label>
@@ -269,6 +269,7 @@ onMounted(() => {
       :page="data.meta.page"
       :total-pages="data.meta.totalPages"
       :total="data.meta.total"
+      :page-size="data.meta.limit"
       :row-key="(row) => row.id"
       empty-text="Пользователи не найдены."
       @update:page="(nextPage) => (filters.page = nextPage)"

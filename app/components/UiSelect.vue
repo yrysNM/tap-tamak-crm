@@ -96,10 +96,10 @@ function filterOption(input: string, option?: Record<string, unknown>) {
         </span>
       </template>
       <template #optionLabel="{ value: v }">
-        <span class="flex items-center gap-2">
+        <span class="inline-flex max-w-full items-center gap-2 align-top">
           <span v-if="byValue.get(v)?.dot" class="size-2 shrink-0 rounded-full"
             :style="{ background: byValue.get(v)?.dot }" aria-hidden="true" />
-          <span class="truncate">{{ byValue.get(v)?.label ?? v }}</span>
+          <span class="min-w-0 truncate">{{ byValue.get(v)?.label ?? v }}</span>
         </span>
       </template>
     </a-select>
