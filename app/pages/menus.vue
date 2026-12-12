@@ -193,21 +193,21 @@ onMounted(() => {
 
     <section class="mb-5 rounded-xl border border-neutral-200 bg-white p-4 shadow-sm">
       <h2 class="mb-3 text-sm font-semibold text-neutral-800">Фильтры</h2>
-      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         <label class="flex flex-col gap-1 text-xs text-neutral-600">
           ID повара
           <input v-model="filters.cookId" type="text" placeholder="cookId"
-            class="rounded-lg border border-neutral-300 px-3 py-2 text-sm text-neutral-900 focus:border-primary focus:outline-none" />
+            class="h-10 rounded-lg border border-neutral-300 px-3 text-sm text-neutral-900 focus:border-primary focus:outline-none" />
         </label>
         <label class="flex flex-col gap-1 text-xs text-neutral-600">
           С (ГГГГ-ММ-ДД)
           <input v-model="filters.from" type="date"
-            class="rounded-lg border border-neutral-300 px-3 py-2 text-sm text-neutral-900 focus:border-primary focus:outline-none" />
+            class="h-10 rounded-lg border border-neutral-300 px-3 text-sm text-neutral-900 focus:border-primary focus:outline-none" />
         </label>
         <label class="flex flex-col gap-1 text-xs text-neutral-600">
           По (ГГГГ-ММ-ДД)
           <input v-model="filters.to" type="date"
-            class="rounded-lg border border-neutral-300 px-3 py-2 text-sm text-neutral-900 focus:border-primary focus:outline-none" />
+            class="h-10 rounded-lg border border-neutral-300 px-3 text-sm text-neutral-900 focus:border-primary focus:outline-none" />
         </label>
         <UiSelect v-model="filters.limit" label="На странице" class="w-32"
           :options="[10, 20, 50, 100].map((n) => ({ value: n, label: String(n) }))" />
@@ -231,7 +231,7 @@ onMounted(() => {
     </p>
 
     <UiTable :columns="tableColumns" :rows="data.items" :loading="loading" :page="data.meta.page"
-      :total-pages="data.meta.totalPages" :total="data.meta.total" :row-key="(row) => row.id"
+      :total-pages="data.meta.totalPages" :total="data.meta.total" :page-size="data.meta.limit" :row-key="(row) => row.id"
       empty-text="По текущим фильтрам меню не найдены." @update:page="(nextPage) => (filters.page = nextPage)" />
   </div>
 </template>

@@ -224,7 +224,7 @@ onMounted(() => {
     </p>
 
     <UiTable :columns="tableColumns" :rows="data.items" :loading="loading" :page="data.meta.page"
-      :total-pages="data.meta.totalPages" :total="data.meta.total" :row-key="(row) => row.id"
+      :total-pages="data.meta.totalPages" :total="data.meta.total" :page-size="data.meta.limit" :row-key="(row) => row.id"
       empty-text="По текущим фильтрам блюда не найдены." @update:page="(nextPage) => (filters.page = nextPage)">
       <template #cell-isAvailable="{ value }">
         <span class="inline-flex rounded-full border px-2 py-0.5 text-xs font-medium" :class="value === true

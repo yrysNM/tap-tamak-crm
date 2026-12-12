@@ -205,6 +205,9 @@ const statCards = computed(() => {
           <table class="w-full border-collapse text-sm">
             <thead>
               <tr>
+                <th class="border-b border-neutral-200 px-4 py-3 text-right font-medium text-neutral-500">
+                  №
+                </th>
                 <th class="border-b border-neutral-200 px-4 py-3 text-left font-medium text-neutral-500">
                   Время
                 </th>
@@ -232,7 +235,8 @@ const statCards = computed(() => {
               </tr>
             </thead>
             <tbody>
-              <tr v-for="row in stats.recentOrders" :key="row.id" class="border-b border-neutral-100 last:border-b-0">
+              <tr v-for="(row, i) in stats.recentOrders" :key="row.id" class="border-b border-neutral-100 last:border-b-0">
+                <td class="w-12 px-4 py-3 text-right align-top tabular-nums text-neutral-400">{{ i + 1 }}</td>
                 <td class="whitespace-nowrap px-4 py-3 align-top text-neutral-600">
                   {{ formatDate(row.createdAt) }}
                 </td>
@@ -268,6 +272,9 @@ const statCards = computed(() => {
           <table class="w-full border-collapse text-sm">
             <thead>
               <tr>
+                <th class="border-b border-neutral-200 px-4 py-3 text-right font-medium text-neutral-500">
+                  №
+                </th>
                 <th class="border-b border-neutral-200 px-4 py-3 text-left font-medium text-neutral-500">
                   Получено
                 </th>
@@ -281,7 +288,8 @@ const statCards = computed(() => {
               </tr>
             </thead>
             <tbody>
-              <tr v-for="row in leads" :key="row.id" class="border-b border-neutral-100 last:border-b-0">
+              <tr v-for="(row, i) in leads" :key="row.id" class="border-b border-neutral-100 last:border-b-0">
+                <td class="w-12 px-4 py-3 text-right align-top tabular-nums text-neutral-400">{{ i + 1 }}</td>
                 <td class="px-4 py-3 align-top">{{ formatDate(row.receivedAt) }}</td>
                 <td class="px-4 py-3 align-top">{{ rowName(row) || "—" }}</td>
                 <td class="max-w-[12rem] truncate px-4 py-3 align-top text-xs">
