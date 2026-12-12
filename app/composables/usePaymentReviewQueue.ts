@@ -9,6 +9,8 @@ const POLL_MS = 30_000;
 export function usePaymentReviewQueue() {
   const summary = useState<QueueSummary>("payment-review-queue", () => ({ waiting: 0, overdue: 0, reviewMinutes: 15 }));
   const permission = useState<NotificationPermission | "unsupported">("payment-review-permission", () => "unsupported");
+  // The first numbers after opening the CRM are not "new": no notification for receipts already waiting.
+  const primed = useState("payment-review-primed", () => false);
   const { fetchWithAuthRetry } = useAuthedApiFetch();
   const base = useApiBase();
 
@@ -21,10 +23,10 @@ export function usePaymentReviewQueue() {
         overdue: Number(data.overdue) || 0,
         reviewMinutes: Number(data.reviewMinutes) || 15,
       };
-      const grew = next.waiting > summary.value.waiting;
+      const grew = primed.value && next.waiting > summary.value.waiting;
       summary.value = next;
+      primed.value = true;
       if (grew) notifyNewReceipt(next.waiting);
-      updateTitle(next.waiting);
     } catch {
       // Not signed in or offline: keep the last numbers.
     }
@@ -32,15 +34,14 @@ export function usePaymentReviewQueue() {
 
   function notifyNewReceipt(waiting: number) {
     if (permission.value !== "granted" || document.visibilityState === "visible") return;
-    new Notification("Новый чек на проверку", {
-      body: `Ждут проверки: ${waiting}. Сверьте поступление в Kaspi Pay.`,
-      tag: "payment-review",
-    });
-  }
-
-  function updateTitle(waiting: number) {
-    const clean = document.title.replace(/^\(\d+\)\s*/, "");
-    document.title = waiting > 0 ? `(${waiting}) ${clean}` : clean;
+    try {
+      new Notification("Новый чек на проверку", {
+        body: `Ждут проверки: ${waiting}. Сверьте поступление в Kaspi Pay.`,
+        tag: "payment-review",
+      });
+    } catch {
+      // Android Chrome allows notifications only from a service worker; the badge and title still show it.
+    }
   }
 
   async function requestPermission() {

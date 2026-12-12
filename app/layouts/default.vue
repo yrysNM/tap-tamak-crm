@@ -4,6 +4,9 @@ const route = useRoute();
 watch(() => route.fullPath, () => (menuOpen.value = false));
 
 const paymentQueue = usePaymentReviewQueue();
+useHead({
+  titleTemplate: computed(() => (paymentQueue.summary.value.waiting > 0 ? `(${paymentQueue.summary.value.waiting}) %s` : "%s")),
+});
 let stopQueue = () => {};
 onMounted(() => (stopQueue = paymentQueue.start()));
 onBeforeUnmount(() => stopQueue());

@@ -134,26 +134,46 @@ const receipt = computed(() => {
 });
 
 const receiptCheck = computed(() => asReceiptCheck(order.value?.receiptCheck));
-const receiptCheckPending = computed(() => isAwaitingPayment.value && !!receipt.value && !receiptCheck.value);
+// Only a receipt uploaded since this feature (it has a hash) and in the last few minutes is still being read.
+const receiptCheckPending = computed(() => {
+  const o = order.value;
+  if (!isAwaitingPayment.value || !o?.receiptHash || receiptCheck.value) return false;
+  const uploaded = Date.parse(String(o.paymentReceiptUploadedAt ?? ""));
+  return Number.isFinite(uploaded) && Date.now() - uploaded < 3 * 60_000;
+});
 const payAmount = computed(() => num(order.value?.payAmount) ?? num(order.value?.totalAmount));
 
-// The check runs in the background after upload; look again for up to a minute.
-let pendingPolls = 0;
+// The check runs in the background after upload: fetch only its result every 5 s for up to a minute,
+// so the operator's unsaved choices in the drawer stay as they are.
+let pollRun = 0;
 let pendingTimer: ReturnType<typeof setTimeout> | undefined;
-watch(receiptCheckPending, (pending) => {
+function stopCheckPoll() {
+  pollRun += 1;
   clearTimeout(pendingTimer);
+}
+watch(receiptCheckPending, (pending) => {
+  stopCheckPoll();
   if (!pending) return;
-  pendingPolls = 0;
+  const run = pollRun;
+  const orderId = props.orderId;
+  let polls = 0;
   const again = () => {
-    if (!receiptCheckPending.value || !props.open || pendingPolls++ >= 12) return;
+    if (run !== pollRun || polls++ >= 12) return;
     pendingTimer = setTimeout(async () => {
-      await load();
+      try {
+        const fresh = crmUnwrap<Rec>(await fetchWithAuthRetry<unknown>(orderUrl.value));
+        if (run !== pollRun || props.orderId !== orderId || !order.value) return;
+        if (fresh?.receiptCheck) order.value = { ...order.value, receiptCheck: fresh.receiptCheck };
+      } catch {
+        // try again on the next tick
+      }
       again();
     }, 5000);
   };
   again();
 });
-onBeforeUnmount(() => clearTimeout(pendingTimer));
+watch(() => [props.open, props.orderId], stopCheckPoll);
+onBeforeUnmount(stopCheckPoll);
 
 const customer = computed(() => {
   const o = order.value ?? {};

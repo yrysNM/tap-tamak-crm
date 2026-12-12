@@ -100,7 +100,9 @@ function toRow(o: Rec): OrderRow {
   };
 }
 
+let loadSeq = 0;
 async function loadOrders() {
+  const seq = ++loadSeq;
   loading.value = true;
   error.value = "";
   try {
@@ -110,15 +112,17 @@ async function loadOrders() {
       if (statusFilter.value) query.status = statusFilter.value;
     }
     const res = await fetchWithAuthRetry<unknown>(`${base.value}/api/v1/crm/orders`, { query });
+    if (seq !== loadSeq) return;
     const payload = crmUnwrap<Rec>(res) ?? {};
     const items = Array.isArray(payload.items) ? (payload.items as Rec[]) : [];
     rows.value = items.filter((x) => x && typeof x === "object").map(toRow);
     meta.value = crmMeta(payload.meta, page.value, limit.value);
   } catch (e) {
+    if (seq !== loadSeq) return;
     error.value = crmError(e, "Не удалось загрузить заказы.");
     rows.value = [];
   } finally {
-    loading.value = false;
+    if (seq === loadSeq) loading.value = false;
   }
 }
 
