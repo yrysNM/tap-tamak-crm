@@ -2,6 +2,11 @@
 const menuOpen = ref(false);
 const route = useRoute();
 watch(() => route.fullPath, () => (menuOpen.value = false));
+
+const paymentQueue = usePaymentReviewQueue();
+let stopQueue = () => {};
+onMounted(() => (stopQueue = paymentQueue.start()));
+onBeforeUnmount(() => stopQueue());
 </script>
 
 <template>

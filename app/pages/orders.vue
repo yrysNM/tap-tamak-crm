@@ -14,6 +14,10 @@ type OrderRow = {
   status: string;
   paymentStatus: string;
   total: string;
+  /** Exact amount to look for in Kaspi Pay; empty when it equals the total. */
+  payAmount: string;
+  receiptVerdict: ReceiptCheck["verdict"] | "";
+  reviewOverdueMin: number | null;
   customer: string;
   customerPhone: string;
   cook: string;
@@ -38,6 +42,17 @@ const loading = ref(true);
 const error = ref("");
 const rows = ref<OrderRow[]>([]);
 const meta = ref<CrmListMeta>({ page: 1, limit: 20, total: 0, totalPages: 1 });
+
+const { summary: paymentQueue, permission, requestPermission } = usePaymentReviewQueue();
+// A new receipt in the queue: refresh the operator's list without a manual reload.
+watch(
+  () => paymentQueue.value.waiting,
+  () => view.value === "payment" && !loading.value && void loadOrders(),
+);
+
+function verdictView(row: { receiptVerdict?: unknown }) {
+  return asReceiptCheck({ verdict: row.receiptVerdict }) ? RECEIPT_VERDICT_VIEW[row.receiptVerdict as ReceiptCheck["verdict"]] : null;
+}
 
 const drawerOpen = ref(false);
 const selectedId = ref<string | null>(null);
@@ -68,6 +83,9 @@ function toRow(o: Rec): OrderRow {
     status: str(o.status),
     paymentStatus: str(o.paymentStatus),
     total: crmMoney(o.totalAmount),
+    payAmount: o.payAmount != null && o.payAmount !== o.totalAmount ? crmMoney(o.payAmount) : "",
+    receiptVerdict: asReceiptCheck(o.receiptCheck)?.verdict ?? "",
+    reviewOverdueMin: isReviewOverdue(o.receiptReviewDueAt) ? overdueMinutes(o.receiptReviewDueAt) : null,
     customer: crmFullName(user) || "—",
     customerPhone: str(o.contactPhone) || str(user?.phone),
     cook: str(cook?.businessName) || crmFullName(cook?.user) || "—",
@@ -172,7 +190,10 @@ onMounted(() => {
   <div class="px-4 py-5 sm:px-6 md:px-8">
     <header class="mb-4 flex items-center justify-between gap-3">
       <h1 class="m-0 text-xl font-semibold sm:text-2xl">Заказы</h1>
-      <a-button :loading="loading" @click="loadOrders">Обновить</a-button>
+      <div class="flex items-center gap-2">
+        <a-button v-if="permission === 'default'" @click="requestPermission">Уведомлять о чеках</a-button>
+        <a-button :loading="loading" @click="loadOrders">Обновить</a-button>
+      </div>
     </header>
 
     <div class="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center">
@@ -195,6 +216,19 @@ onMounted(() => {
               <PaymentStatusTag :status="record.paymentStatus" />
               <a-tag v-if="record.hasReceipt && record.status === 'AWAITING_PAYMENT'" color="green"
                 class="m-0">Чек</a-tag>
+              <a-tag v-if="verdictView(record) && record.status === 'AWAITING_PAYMENT'"
+                :color="verdictView(record)!.color" class="m-0">
+                {{ verdictView(record)!.label }}
+              </a-tag>
+              <a-tag v-if="record.reviewOverdueMin !== null" color="red" class="m-0">
+                Ждёт {{ record.reviewOverdueMin }} мин сверх срока
+              </a-tag>
+            </div>
+          </template>
+          <template v-else-if="column.key === 'total'">
+            <div class="leading-tight">
+              <div>{{ record.total }}</div>
+              <div v-if="record.payAmount" class="text-xs text-neutral-500">к оплате {{ record.payAmount }}</div>
             </div>
           </template>
           <template v-else-if="column.key === 'customer'">
@@ -222,12 +256,22 @@ onMounted(() => {
             @click="openOrder(r.id)">
             <div class="flex items-baseline justify-between gap-2">
               <span class="font-semibold">№{{ r.orderNumber }}</span>
-              <span class="font-semibold">{{ r.total }}</span>
+              <span class="text-right leading-tight">
+                <span class="block font-semibold">{{ r.total }}</span>
+                <span v-if="r.payAmount" class="block text-xs text-neutral-500">к оплате {{ r.payAmount }}</span>
+              </span>
             </div>
             <div class="mt-1 flex flex-wrap gap-1">
               <OrderStatusTag :status="r.status" />
               <PaymentStatusTag :status="r.paymentStatus" />
               <a-tag v-if="r.hasReceipt && r.status === 'AWAITING_PAYMENT'" color="green" class="m-0">Чек</a-tag>
+              <a-tag v-if="verdictView(r) && r.status === 'AWAITING_PAYMENT'"
+                :color="verdictView(r)!.color" class="m-0">
+                {{ verdictView(r)!.label }}
+              </a-tag>
+              <a-tag v-if="r.reviewOverdueMin !== null" color="red" class="m-0">
+                Ждёт {{ r.reviewOverdueMin }} мин сверх срока
+              </a-tag>
             </div>
             <p class="m-0 mt-2 truncate text-sm text-neutral-700">{{ r.customer }} → {{ r.cook }}</p>
             <p class="m-0 truncate text-xs text-neutral-500">{{ r.itemsSummary }} · {{ r.createdAt }}</p>

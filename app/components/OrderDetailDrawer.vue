@@ -133,6 +133,28 @@ const receipt = computed(() => {
   };
 });
 
+const receiptCheck = computed(() => asReceiptCheck(order.value?.receiptCheck));
+const receiptCheckPending = computed(() => isAwaitingPayment.value && !!receipt.value && !receiptCheck.value);
+const payAmount = computed(() => num(order.value?.payAmount) ?? num(order.value?.totalAmount));
+
+// The check runs in the background after upload; look again for up to a minute.
+let pendingPolls = 0;
+let pendingTimer: ReturnType<typeof setTimeout> | undefined;
+watch(receiptCheckPending, (pending) => {
+  clearTimeout(pendingTimer);
+  if (!pending) return;
+  pendingPolls = 0;
+  const again = () => {
+    if (!receiptCheckPending.value || !props.open || pendingPolls++ >= 12) return;
+    pendingTimer = setTimeout(async () => {
+      await load();
+      again();
+    }, 5000);
+  };
+  again();
+});
+onBeforeUnmount(() => clearTimeout(pendingTimer));
+
 const customer = computed(() => {
   const o = order.value ?? {};
   const u = (o.user ?? null) as Rec | null;
@@ -352,13 +374,25 @@ async function saveEdit() {
         <h3 class="mb-2 text-sm font-semibold">Проверка оплаты</h3>
         <p v-if="isAwaitingPayment && recipientPhone" class="mb-2 text-neutral-700">
           Перевод на номер <a :href="crmTel(recipientPhone)" class="font-medium">{{ recipientPhone }}</a>,
-          сумма <b>{{ crmMoney(money.total) }}</b>
+          сумма <b>{{ crmMoney(payAmount) }}</b>
+          <span v-if="payAmount !== money.total" class="text-neutral-500">
+            (итого {{ crmMoney(money.total) }}, скидка {{ crmMoney((money.total ?? 0) - (payAmount ?? 0)) }} — чтобы сумма не повторялась)
+          </span>
+        </p>
+        <p v-else-if="isAwaitingPayment && payAmount !== money.total" class="mb-2 text-neutral-700">
+          Ищите в Kaspi Pay сумму <b>{{ crmMoney(payAmount) }}</b> (итого {{ crmMoney(money.total) }})
+        </p>
+        <p v-if="isAwaitingPayment && isReviewOverdue(order.receiptReviewDueAt)"
+          class="mb-2 rounded-md bg-red-50 px-2 py-1.5 text-red-700">
+          Чек ждёт проверки дольше срока ({{ overdueMinutes(order.receiptReviewDueAt) }} мин сверх). Клиент ждёт.
         </p>
         <div v-if="receipt">
           <a-image v-if="!receipt.isPdf" :src="receipt.url" :width="180" class="rounded-lg" />
           <a v-else :href="receipt.url" target="_blank" rel="noopener"
             class="inline-flex items-center gap-1 font-medium">Открыть чек (PDF)</a>
           <p v-if="receipt.uploadedAt" class="m-0 mt-1 text-xs text-neutral-500">Загружен {{ receipt.uploadedAt }}</p>
+          <ReceiptCheckPanel v-if="receiptCheck || receiptCheckPending" :check="receiptCheck"
+            :pending="receiptCheckPending" />
         </div>
         <p v-else class="m-0 text-neutral-500">Клиент ещё не прикрепил чек.</p>
 
