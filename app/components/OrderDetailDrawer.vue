@@ -133,6 +133,48 @@ const receipt = computed(() => {
   };
 });
 
+const receiptCheck = computed(() => asReceiptCheck(order.value?.receiptCheck));
+// Only a receipt uploaded since this feature (it has a hash) and in the last few minutes is still being read.
+const receiptCheckPending = computed(() => {
+  const o = order.value;
+  if (!isAwaitingPayment.value || !o?.receiptHash || receiptCheck.value) return false;
+  const uploaded = Date.parse(String(o.paymentReceiptUploadedAt ?? ""));
+  return Number.isFinite(uploaded) && Date.now() - uploaded < 3 * 60_000;
+});
+const payAmount = computed(() => num(order.value?.payAmount) ?? num(order.value?.totalAmount));
+
+// The check runs in the background after upload: fetch only its result every 5 s for up to a minute,
+// so the operator's unsaved choices in the drawer stay as they are.
+let pollRun = 0;
+let pendingTimer: ReturnType<typeof setTimeout> | undefined;
+function stopCheckPoll() {
+  pollRun += 1;
+  clearTimeout(pendingTimer);
+}
+watch(receiptCheckPending, (pending) => {
+  stopCheckPoll();
+  if (!pending) return;
+  const run = pollRun;
+  const orderId = props.orderId;
+  let polls = 0;
+  const again = () => {
+    if (run !== pollRun || polls++ >= 12) return;
+    pendingTimer = setTimeout(async () => {
+      try {
+        const fresh = crmUnwrap<Rec>(await fetchWithAuthRetry<unknown>(orderUrl.value));
+        if (run !== pollRun || props.orderId !== orderId || !order.value) return;
+        if (fresh?.receiptCheck) order.value = { ...order.value, receiptCheck: fresh.receiptCheck };
+      } catch {
+        // try again on the next tick
+      }
+      again();
+    }, 5000);
+  };
+  again();
+});
+watch(() => [props.open, props.orderId], stopCheckPoll);
+onBeforeUnmount(stopCheckPoll);
+
 const customer = computed(() => {
   const o = order.value ?? {};
   const u = (o.user ?? null) as Rec | null;
@@ -352,13 +394,25 @@ async function saveEdit() {
         <h3 class="mb-2 text-sm font-semibold">Проверка оплаты</h3>
         <p v-if="isAwaitingPayment && recipientPhone" class="mb-2 text-neutral-700">
           Перевод на номер <a :href="crmTel(recipientPhone)" class="font-medium">{{ recipientPhone }}</a>,
-          сумма <b>{{ crmMoney(money.total) }}</b>
+          сумма <b>{{ crmMoney(payAmount) }}</b>
+          <span v-if="payAmount !== money.total" class="text-neutral-500">
+            (итого {{ crmMoney(money.total) }}, скидка {{ crmMoney((money.total ?? 0) - (payAmount ?? 0)) }} — чтобы сумма не повторялась)
+          </span>
+        </p>
+        <p v-else-if="isAwaitingPayment && payAmount !== money.total" class="mb-2 text-neutral-700">
+          Ищите в Kaspi Pay сумму <b>{{ crmMoney(payAmount) }}</b> (итого {{ crmMoney(money.total) }})
+        </p>
+        <p v-if="isAwaitingPayment && isReviewOverdue(order.receiptReviewDueAt)"
+          class="mb-2 rounded-md bg-red-50 px-2 py-1.5 text-red-700">
+          Чек ждёт проверки дольше срока ({{ overdueMinutes(order.receiptReviewDueAt) }} мин сверх). Клиент ждёт.
         </p>
         <div v-if="receipt">
           <a-image v-if="!receipt.isPdf" :src="receipt.url" :width="180" class="rounded-lg" />
           <a v-else :href="receipt.url" target="_blank" rel="noopener"
             class="inline-flex items-center gap-1 font-medium">Открыть чек (PDF)</a>
           <p v-if="receipt.uploadedAt" class="m-0 mt-1 text-xs text-neutral-500">Загружен {{ receipt.uploadedAt }}</p>
+          <ReceiptCheckPanel v-if="receiptCheck || receiptCheckPending" :check="receiptCheck"
+            :pending="receiptCheckPending" />
         </div>
         <p v-else class="m-0 text-neutral-500">Клиент ещё не прикрепил чек.</p>
 

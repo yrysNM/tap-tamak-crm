@@ -3,6 +3,7 @@ const emit = defineEmits<{ navigate: [] }>();
 
 const route = useRoute();
 const { user, logout } = useAuth();
+const { summary: paymentQueue } = usePaymentReviewQueue();
 
 const logoSrc = "/logo.png";
 
@@ -22,6 +23,7 @@ const ICONS: Record<string, string[]> = {
     "M20 19v-1a3 3 0 0 0-2-2.8",
     "M16 4.2a3 3 0 0 1 0 5.6",
   ],
+  downloads: ["M12 4v11", "m7 10 5 5 5-5", "M5 20h14"],
 };
 
 const navItems = [
@@ -34,6 +36,7 @@ const navItems = [
   { to: "/menus", label: "Меню", key: "menus" },
   { to: "/gallery", label: "Галерея", key: "gallery" },
   { to: "/users", label: "Пользователи", key: "users" },
+  { to: "/downloads", label: "Приложение (APK)", key: "downloads" },
 ] as const;
 
 function isActive(path: string) {
@@ -62,6 +65,14 @@ function isActive(path: string) {
           <path v-for="(d, i) in ICONS[item.key]" :key="i" :d="d" />
         </svg>
         <span class="truncate">{{ item.label }}</span>
+        <span v-if="item.key === 'orders' && paymentQueue.waiting > 0"
+          class="ml-auto min-w-6 rounded-full px-1.5 text-center text-xs font-bold leading-6 tabular-nums text-white"
+          :class="paymentQueue.overdue > 0 ? 'bg-red-600' : 'bg-[#0d6a99]'"
+          :title="paymentQueue.overdue > 0
+            ? `Чеков на проверке: ${paymentQueue.waiting}, просрочено: ${paymentQueue.overdue}`
+            : `Чеков на проверке: ${paymentQueue.waiting}`">
+          {{ paymentQueue.waiting }}
+        </span>
       </NuxtLink>
     </nav>
 
