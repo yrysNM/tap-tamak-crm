@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { message } from "ant-design-vue";
 import {
-  VERIFICATION_STATUSES,
+  nextVerificationStatuses,
   formatVerificationStatusLabel,
   type VerificationStatus,
 } from "~/constants/verificationStatuses";
@@ -33,11 +33,14 @@ const drawerOpen = computed({
   set: (v: boolean) => emit("update:open", v),
 });
 
-const statusOptions = VERIFICATION_STATUSES.map((s) => ({
-  value: s,
-  label: formatVerificationStatusLabel(s),
-  dot: CRM_VERIFICATION_STATUS_DOT[s],
-}));
+// Only the statuses reachable from the current one (the API enforces the same map).
+const statusOptions = computed(() =>
+  nextVerificationStatuses(row.value?.status ?? "").map((s) => ({
+    value: s,
+    label: formatVerificationStatusLabel(s),
+    dot: CRM_VERIFICATION_STATUS_DOT[s],
+  })),
+);
 
 let loadSeq = 0;
 
@@ -210,7 +213,7 @@ function saveStatus() {
         <p v-else class="m-0 text-neutral-500">Документов нет.</p>
       </section>
 
-      <section class="flex items-end gap-2 border-t border-neutral-100 pt-3">
+      <section v-if="statusOptions.length" class="flex items-end gap-2 border-t border-neutral-100 pt-3">
         <UiSelect v-model="statusDraft" label="Изменить статус вручную" :options="statusOptions"
           placeholder="Новый статус" class="flex-1" />
         <div class="contents">

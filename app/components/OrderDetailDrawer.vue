@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { message } from "ant-design-vue";
 import {
-  ORDER_STATUSES,
   formatOrderStatusLabel,
+  nextOrderStatuses,
   type OrderStatus,
 } from "~/constants/orderStatuses";
 import {
-  PAYMENT_STATUSES,
   formatPaymentStatusLabel,
+  nextPaymentStatuses,
   type PaymentStatus,
 } from "~/constants/paymentStatuses";
 
@@ -118,7 +118,9 @@ const isAwaitingPayment = computed(
     status.value === "AWAITING_PAYMENT" &&
     (paymentStatus.value === "PENDING" || paymentStatus.value === "PROCESSING"),
 );
-const isClosed = computed(() => status.value === "CANCELLED" || status.value === "DELIVERED");
+const isClosed = computed(
+  () => status.value === "CANCELLED" || status.value === "DELIVERED" || status.value === "CONFIRMED",
+);
 
 const receipt = computed(() => {
   const o = order.value;
@@ -236,16 +238,22 @@ const money = computed(() => {
   };
 });
 
-const statusOptions = ORDER_STATUSES.map((s) => ({
-  value: s,
-  label: formatOrderStatusLabel(s),
-  dot: CRM_ORDER_STATUS_DOT[s],
-}));
-const paymentOptions = PAYMENT_STATUSES.map((s) => ({
-  value: s,
-  label: formatPaymentStatusLabel(s),
-  dot: CRM_PAYMENT_STATUS_DOT[s],
-}));
+// Only the statuses reachable from the current one (the API enforces the same map),
+// so an operator cannot skip a step, go back, or reopen a finished order by mistake.
+const statusOptions = computed(() =>
+  nextOrderStatuses(status.value).map((s) => ({
+    value: s,
+    label: formatOrderStatusLabel(s),
+    dot: CRM_ORDER_STATUS_DOT[s],
+  })),
+);
+const paymentOptions = computed(() =>
+  nextPaymentStatuses(paymentStatus.value, status.value).map((s) => ({
+    value: s,
+    label: formatPaymentStatusLabel(s),
+    dot: CRM_PAYMENT_STATUS_DOT[s],
+  })),
+);
 
 /* ---------- actions ---------- */
 
@@ -472,8 +480,8 @@ async function saveEdit() {
           </ul>
         </section>
 
-        <section v-if="!isClosed || status === 'DELIVERED'" class="grid gap-3 sm:grid-cols-2">
-          <div class="flex items-end gap-2">
+        <section v-if="statusOptions.length || paymentOptions.length" class="grid gap-3 sm:grid-cols-2">
+          <div v-if="statusOptions.length" class="flex items-end gap-2">
             <UiSelect v-model="statusDraft" label="Статус заказа" :options="statusOptions"
               placeholder="Новый статус" class="flex-1" />
             <div class="contents">
@@ -481,7 +489,7 @@ async function saveEdit() {
                 @click="saveStatus">OK</a-button>
             </div>
           </div>
-          <div class="flex items-end gap-2">
+          <div v-if="paymentOptions.length" class="flex items-end gap-2">
             <UiSelect v-model="paymentDraft" label="Статус оплаты" :options="paymentOptions"
               placeholder="Новый статус" class="flex-1" />
             <div class="contents">
