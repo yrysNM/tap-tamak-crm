@@ -47,7 +47,6 @@ const form = reactive({
   contactPhone: "",
   deliveryFee: 0 as number | undefined,
   discountAmount: 0 as number | undefined,
-  totalAmount: 0 as number | undefined,
   preparationTimeMinutes: undefined as number | undefined,
 });
 
@@ -236,6 +235,15 @@ const money = computed(() => {
   };
 });
 
+/** Total while editing: dishes + delivery − discount, the same rule the server applies on save. */
+const editTotal = computed(() => {
+  if (!lines.value.length) return num(order.value?.totalAmount) ?? 0;
+  const dishes = lines.value.reduce((sum, l) => sum + l.sum, 0);
+  const delivery = Math.max(0, Math.round(form.deliveryFee ?? 0));
+  const discount = Math.max(0, Math.round(form.discountAmount ?? 0));
+  return Math.max(0, dishes + delivery - discount);
+});
+
 const statusOptions = ORDER_STATUSES.map((s) => ({
   value: s,
   label: formatOrderStatusLabel(s),
@@ -330,7 +338,6 @@ function startEdit() {
   form.contactPhone = str(o.contactPhone);
   form.deliveryFee = num(o.deliveryFee) ?? 0;
   form.discountAmount = num(o.discountAmount) ?? 0;
-  form.totalAmount = num(o.totalAmount) ?? 0;
   form.preparationTimeMinutes = num(o.preparationTimeMinutes) ?? undefined;
   mode.value = "edit";
 }
@@ -349,7 +356,7 @@ async function saveEdit() {
     contactPhone: form.contactPhone.trim(),
     deliveryFee: Math.max(0, Math.round(form.deliveryFee ?? 0)),
     discountAmount: Math.max(0, Math.round(form.discountAmount ?? 0)),
-    totalAmount: Math.max(0, Math.round(form.totalAmount ?? 0)),
+    totalAmount: editTotal.value,
   };
   if (form.preparationTimeMinutes != null) {
     body.preparationTimeMinutes = Math.max(0, Math.round(form.preparationTimeMinutes));
@@ -518,7 +525,7 @@ async function saveEdit() {
               class="w-full" /></a-form-item>
           <a-form-item label="Скидка, ₸"><a-input-number v-model:value="form.discountAmount" :min="0"
               class="w-full" /></a-form-item>
-          <a-form-item label="Итого, ₸"><a-input-number v-model:value="form.totalAmount" :min="0"
+          <a-form-item label="Итого, ₸ (блюда + доставка − скидка)"><a-input-number :value="editTotal" disabled
               class="w-full" /></a-form-item>
           <a-form-item label="Время готовки, мин"><a-input-number v-model:value="form.preparationTimeMinutes"
               :min="0" class="w-full" /></a-form-item>
