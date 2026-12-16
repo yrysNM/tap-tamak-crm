@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import {
-  ORDER_STATUSES,
+  nextOrderStatuses,
   formatOrderStatusLabel,
-  isOrderStatus,
   type OrderForStatusChange,
   type OrderStatus,
 } from "~/constants/orderStatuses";
@@ -20,11 +19,14 @@ const emit = defineEmits<{
 const { fetchWithAuthRetry } = useAuthedApiFetch();
 const base = useApiBase();
 
-const statusOptions = ORDER_STATUSES.map((s) => ({
-  value: s,
-  label: formatOrderStatusLabel(s),
-  dot: CRM_ORDER_STATUS_DOT[s],
-}));
+// Only statuses reachable from the current one; the API rejects the rest.
+const statusOptions = computed(() =>
+  nextOrderStatuses(props.order?.status ?? "").map((s) => ({
+    value: s,
+    label: formatOrderStatusLabel(s),
+    dot: CRM_ORDER_STATUS_DOT[s],
+  })),
+);
 
 const selectedStatus = ref<OrderStatus>("PENDING");
 const saving = ref(false);
@@ -53,8 +55,8 @@ function orderStatusUrl(orderId: string) {
 
 function resetForm() {
   error.value = "";
-  const current = props.order?.status ?? "";
-  selectedStatus.value = isOrderStatus(current) ? current : "PENDING";
+  const first = statusOptions.value[0]?.value;
+  if (first) selectedStatus.value = first;
 }
 
 watch(
@@ -104,15 +106,15 @@ async function handleSubmit() {
     <a-alert v-if="error" type="error" :message="error" show-icon class="mb-4" />
 
     <a-form layout="vertical" @submit.prevent="handleSubmit">
-      <UiSelect v-model="selectedStatus" label="Статус" :options="statusOptions" :disabled="saving || !order"
+      <UiSelect v-model="selectedStatus" label="Статус" :options="statusOptions" :disabled="saving || !order || !statusOptions.length"
         placeholder="Выберите статус" />
     </a-form>
 
     <template #footer>
       <a-button :disabled="saving" @click="close">Отмена</a-button>
       <a-popconfirm :title="statusConfirmTitle" :description="statusConfirmDescription" ok-text="Подтвердить"
-        cancel-text="Отмена" :disabled="!order || saving" @confirm="handleSubmit">
-        <a-button type="primary" :loading="saving" :disabled="!order">
+        cancel-text="Отмена" :disabled="!order || saving || !statusOptions.length" @confirm="handleSubmit">
+        <a-button type="primary" :loading="saving" :disabled="!order || !statusOptions.length">
           Сохранить
         </a-button>
       </a-popconfirm>
