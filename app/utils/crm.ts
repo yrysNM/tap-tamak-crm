@@ -122,3 +122,56 @@ export const CRM_VERIFICATION_STATUS_DOT: Record<string, string> = {
   APPROVED: "#52c41a",
   REJECTED: "#f5222d",
 };
+
+/* ---------- 2GIS links ---------- */
+
+export type CrmGeoPoint = { lat: number; lng: number };
+
+/** Point from lat/lng fields, or null when either is missing. */
+export function crmGeoPoint(lat: unknown, lng: unknown): CrmGeoPoint | null {
+  const toNum = (v: unknown) => (v == null || v === "" ? NaN : Number(v));
+  const la = toNum(lat);
+  const ln = toNum(lng);
+  return Number.isFinite(la) && Number.isFinite(ln) ? { lat: la, lng: ln } : null;
+}
+
+const DGIS_BASE = "https://2gis.kz/almaty";
+
+/** 2GIS takes "lon,lat" (longitude first). */
+function dgisCoord(p: CrmGeoPoint): string {
+  return `${p.lng},${p.lat}`;
+}
+
+/**
+ * Opens 2GIS at the place: the exact pin when coordinates are known,
+ * otherwise a text search for the address. "" when there is nothing to show.
+ */
+export function crm2gisUrl(point: CrmGeoPoint | null, address = ""): string {
+  if (point) return `${DGIS_BASE}/directions/points/%7C${encodeURIComponent(dgisCoord(point))}`;
+  const q = address.trim();
+  return q ? `${DGIS_BASE}/search/${encodeURIComponent(q)}` : "";
+}
+
+/** Route in 2GIS from point A (cook) to point B (delivery). */
+export function crm2gisRouteUrl(from: CrmGeoPoint, to: CrmGeoPoint): string {
+  return `${DGIS_BASE}/directions/points/${encodeURIComponent(dgisCoord(from))}%7C${encodeURIComponent(dgisCoord(to))}`;
+}
+
+/** Russian plural: crmPlural(3, ["порция", "порции", "порций"]). */
+export function crmPlural(n: number, forms: [string, string, string]): string {
+  const a = Math.abs(n) % 100;
+  const b = a % 10;
+  if (a > 10 && a < 20) return forms[2];
+  if (b > 1 && b < 5) return forms[1];
+  if (b === 1) return forms[0];
+  return forms[2];
+}
+
+/** "45 мин", "1 ч 30 мин", "2 ч". */
+export function crmMinutes(min: number): string {
+  const m = Math.max(0, Math.round(min));
+  const h = Math.floor(m / 60);
+  const r = m % 60;
+  if (!h) return `${r} мин`;
+  return r ? `${h} ч ${r} мин` : `${h} ч`;
+}

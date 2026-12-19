@@ -188,15 +188,68 @@ const customer = computed(() => {
 const cook = computed(() => {
   const c = (order.value?.cook ?? null) as Rec | null;
   const u = (c?.user ?? null) as Rec | null;
-  const lat = num(c?.latitude);
-  const lng = num(c?.longitude);
   return {
     name: str(c?.businessName) || crmFullName(u) || "—",
     person: crmFullName(u),
     phone: str(u?.phone),
-    mapsUrl: lat !== null && lng !== null ? `https://www.google.com/maps?q=${lat},${lng}` : "",
+    point: crmGeoPoint(c?.latitude, c?.longitude),
   };
 });
+
+/* ---------- point A (cook) and point B (delivery) ---------- */
+
+// The cook profile stores only map coordinates, so the street address is looked up
+// with the API's geocoder (the same one the app uses for the map pin).
+const reverseCache = new Map<string, string>();
+const cookAddress = ref("");
+const cookAddressLoading = ref(false);
+
+async function loadCookAddress() {
+  const p = cook.value.point;
+  cookAddress.value = "";
+  if (!p) return;
+  const key = `${p.lat.toFixed(5)},${p.lng.toFixed(5)}`;
+  const hit = reverseCache.get(key);
+  if (hit !== undefined) {
+    cookAddress.value = hit;
+    return;
+  }
+  cookAddressLoading.value = true;
+  try {
+    const res = await $fetch<unknown>(`${base.value}/api/v1/geo/reverse`, {
+      query: { lat: p.lat, lng: p.lng, lang: "ru" },
+    });
+    const name = str(crmUnwrap<Rec>(res)?.displayName);
+    reverseCache.set(key, name);
+    const now = cook.value.point;
+    if (now && `${now.lat.toFixed(5)},${now.lng.toFixed(5)}` === key) cookAddress.value = name;
+  } catch {
+    // Leave it empty: the card still links to the pin in 2GIS.
+  } finally {
+    cookAddressLoading.value = false;
+  }
+}
+watch(() => cook.value.point, () => void loadCookAddress());
+
+const pointA = computed(() => {
+  const p = cook.value.point;
+  return {
+    address: cookAddress.value,
+    url: crm2gisUrl(p, cookAddress.value),
+    coords: p ? `${p.lat.toFixed(6)}, ${p.lng.toFixed(6)}` : "",
+  };
+});
+
+const pointB = computed(() => {
+  const o = order.value ?? {};
+  const address = str(o.deliveryAddress);
+  const p = crmGeoPoint(o.deliveryLatitude, o.deliveryLongitude);
+  return { address, point: p, url: crm2gisUrl(p, address) };
+});
+
+const routeUrl = computed(() =>
+  cook.value.point && pointB.value.point ? crm2gisRouteUrl(cook.value.point, pointB.value.point) : "",
+);
 
 const addressDetails = computed(() => {
   const o = order.value ?? {};
@@ -218,13 +271,64 @@ const lines = computed(() => {
     const dish = (l.dish ?? null) as Rec | null;
     const qty = num(l.quantity) ?? 1;
     const price = num(l.price) ?? num(dish?.price) ?? 0;
+    const perDish = Math.max(1, num(dish?.portionCount) ?? 1);
+    const cookingMin = Math.max(0, num(dish?.cookingTime) ?? 0);
     return {
       key: String(l.id ?? i),
       name: str(l.name) || str(dish?.name) || "—",
       qty,
       sum: price * qty,
+      perDish,
+      portions: perDish * qty,
+      cookingMin,
+      isLong: str(dish?.preparationType) === "LONG",
     };
   });
+});
+
+function lineInfo(l: (typeof lines.value)[number]): string {
+  const parts: string[] = [];
+  const portions = `${l.portions} ${crmPlural(l.portions, ["порция", "порции", "порций"])}`;
+  parts.push(l.perDish > 1 ? `${portions} (${l.qty} × ${l.perDish})` : portions);
+  if (l.cookingMin) parts.push(`готовка ${crmMinutes(l.cookingMin)}`);
+  if (l.isLong) parts.push("долгое приготовление");
+  return parts.join(" · ");
+}
+
+const totalPortions = computed(() => lines.value.reduce((s, l) => s + l.portions, 0));
+
+/* ---------- when the food is ready ---------- */
+
+const readiness = computed(() => {
+  const o = order.value;
+  if (!o) return null;
+  const s = status.value;
+  const fromDishes = lines.value.reduce((m, l) => Math.max(m, l.cookingMin), 0);
+  const prep = o.preparationTimeMinutes == null ? null : num(o.preparationTimeMinutes);
+  const startedMs = Date.parse(String(o.cookingStartedAt ?? ""));
+  const readyMs = Date.parse(String(o.readyAt ?? ""));
+  const rows: Array<{ label: string; value: string; tone?: "warn" | "ok" }> = [];
+
+  if (Number.isFinite(startedMs)) rows.push({ label: "Повар начал готовить", value: crmDate(o.cookingStartedAt) });
+  if (prep != null) rows.push({ label: "Время готовки (указал повар)", value: crmMinutes(prep) });
+
+  if (Number.isFinite(readyMs)) {
+    rows.push({ label: "Готово", value: crmDate(o.readyAt), tone: "ok" });
+  } else if (Number.isFinite(startedMs) && prep != null && s !== "CANCELLED") {
+    const etaMs = startedMs + prep * 60_000;
+    const late = Math.floor((Date.now() - etaMs) / 60_000);
+    rows.push({
+      label: "Будет готово примерно",
+      value: crmDate(new Date(etaMs).toISOString()) + (late > 0 ? ` · опаздывает на ${crmMinutes(late)}` : ""),
+      tone: late > 0 ? "warn" : undefined,
+    });
+  } else if (fromDishes && s !== "CANCELLED") {
+    rows.push({
+      label: "Оценка по блюдам",
+      value: `~${crmMinutes(fromDishes)} после того, как повар примет заказ`,
+    });
+  }
+  return rows.length ? rows : null;
 });
 
 const money = computed(() => {
@@ -474,33 +578,72 @@ async function saveEdit() {
 
       <!-- View mode -->
       <template v-if="mode === 'view'">
-        <section class="grid gap-3 sm:grid-cols-2">
-          <div class="rounded-xl border border-neutral-200 p-3">
-            <p class="m-0 text-xs text-neutral-500">Клиент</p>
-            <p class="m-0 font-medium">{{ customer.name }}</p>
-            <a v-if="customer.phone" :href="crmTel(customer.phone)">{{ customer.phone }}</a>
-          </div>
-          <div class="rounded-xl border border-neutral-200 p-3">
-            <p class="m-0 text-xs text-neutral-500">Повар</p>
-            <p class="m-0 font-medium">{{ cook.name }}</p>
-            <div class="flex flex-wrap gap-x-3">
+        <section class="flex flex-col gap-3">
+          <!-- Point A: where the courier picks the food up -->
+          <div class="flex gap-3 rounded-xl border border-neutral-200 p-3">
+            <span class="route-badge bg-orange-500">А</span>
+            <div class="min-w-0 flex-1">
+              <p class="m-0 text-xs text-neutral-500">Забрать у повара</p>
+              <a v-if="pointA.url" :href="pointA.url" target="_blank" rel="noopener"
+                class="block font-medium" title="Открыть в 2GIS">
+                <template v-if="pointA.address">{{ pointA.address }}</template>
+                <template v-else-if="cookAddressLoading">Определяем адрес…</template>
+                <template v-else>Точка на карте ({{ pointA.coords }})</template>
+                <span class="whitespace-nowrap text-xs font-normal"> · 2GIS ↗</span>
+              </a>
+              <p v-else class="m-0 font-medium text-neutral-500">Повар не указал место на карте</p>
+              <p class="m-0 mt-1 text-neutral-700">
+                {{ cook.name }}<template v-if="cook.person && cook.person !== cook.name"> · {{ cook.person }}</template>
+              </p>
               <a v-if="cook.phone" :href="crmTel(cook.phone)">{{ cook.phone }}</a>
-              <a v-if="cook.mapsUrl" :href="cook.mapsUrl" target="_blank" rel="noopener">На карте</a>
             </div>
           </div>
-          <div class="rounded-xl border border-neutral-200 p-3 sm:col-span-2">
-            <p class="m-0 text-xs text-neutral-500">Доставка</p>
-            <p class="m-0 font-medium">{{ order.deliveryAddress || "—" }}</p>
-            <p v-if="addressDetails" class="m-0 text-neutral-600">{{ addressDetails }}</p>
-            <p v-if="order.courierComment" class="m-0 mt-1 text-neutral-600">«{{ order.courierComment }}»</p>
+
+          <!-- Point B: where the food goes -->
+          <div class="flex gap-3 rounded-xl border border-neutral-200 p-3">
+            <span class="route-badge bg-emerald-600">Б</span>
+            <div class="min-w-0 flex-1">
+              <p class="m-0 text-xs text-neutral-500">Доставить клиенту</p>
+              <a v-if="pointB.url" :href="pointB.url" target="_blank" rel="noopener"
+                class="block font-medium" title="Открыть в 2GIS">
+                {{ pointB.address || "Точка на карте" }}
+                <span class="whitespace-nowrap text-xs font-normal"> · 2GIS ↗</span>
+              </a>
+              <p v-else class="m-0 font-medium">—</p>
+              <p v-if="addressDetails" class="m-0 text-neutral-600">{{ addressDetails }}</p>
+              <p v-if="order.courierComment" class="m-0 mt-1 text-neutral-600">«{{ order.courierComment }}»</p>
+              <p class="m-0 mt-1 text-neutral-700">{{ customer.name }}</p>
+              <a v-if="customer.phone" :href="crmTel(customer.phone)">{{ customer.phone }}</a>
+            </div>
           </div>
+
+          <a v-if="routeUrl" :href="routeUrl" target="_blank" rel="noopener"
+            class="self-start text-sm font-medium">Маршрут А → Б в 2GIS ↗</a>
+        </section>
+
+        <section v-if="readiness" class="rounded-xl border border-neutral-200 p-3">
+          <h3 class="mb-1 text-sm font-semibold">Готовность</h3>
+          <dl class="m-0 grid grid-cols-[auto,1fr] gap-x-3 gap-y-1">
+            <template v-for="r in readiness" :key="r.label">
+              <dt class="text-neutral-500">{{ r.label }}</dt>
+              <dd class="m-0" :class="{ 'font-medium text-red-600': r.tone === 'warn', 'font-medium text-emerald-700': r.tone === 'ok' }">
+                {{ r.value }}
+              </dd>
+            </template>
+          </dl>
         </section>
 
         <section class="rounded-xl border border-neutral-200">
           <ul class="m-0 list-none divide-y divide-neutral-100 p-0">
             <li v-for="l in lines" :key="l.key" class="flex justify-between gap-3 px-3 py-2">
-              <span>{{ l.name }} <span class="text-neutral-500">× {{ l.qty }}</span></span>
+              <span>
+                {{ l.name }} <span class="text-neutral-500">× {{ l.qty }}</span>
+                <span class="block text-xs text-neutral-500">{{ lineInfo(l) }}</span>
+              </span>
               <span class="whitespace-nowrap">{{ crmMoney(l.sum) }}</span>
+            </li>
+            <li v-if="lines.length > 1" class="flex justify-between px-3 py-2 text-neutral-600">
+              <span>Всего порций</span><span>{{ totalPortions }}</span>
             </li>
             <li v-if="money.delivery" class="flex justify-between px-3 py-2 text-neutral-600">
               <span>Доставка</span><span>{{ crmMoney(money.delivery) }}</span>
@@ -598,5 +741,16 @@ async function saveEdit() {
 <style scoped>
 .crm-compact-form :deep(.ant-form-item) {
   margin-bottom: 12px;
+}
+.route-badge {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 9999px;
+  color: #fff;
+  font-weight: 600;
 }
 </style>
