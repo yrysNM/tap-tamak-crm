@@ -247,6 +247,21 @@ const pointB = computed(() => {
   return { address, point: p, url: crm2gisUrl(p, address) };
 });
 
+/** What the copy icon puts on the clipboard: the address line, plus entrance/floor/apartment for B. */
+const pointACopy = computed(() => pointA.value.address || pointA.value.coords);
+const pointBCopy = computed(() => {
+  const o = order.value ?? {};
+  const extra = [
+    ["подъезд", str(o.entrance)],
+    ["этаж", str(o.floor)],
+    ["кв.", str(o.apartment)],
+    ["домофон", str(o.intercom)],
+  ]
+    .filter(([, v]) => v)
+    .map(([k, v]) => `${k} ${v}`);
+  return [pointB.value.address, ...extra].filter(Boolean).join(", ");
+});
+
 const routeUrl = computed(() =>
   cook.value.point && pointB.value.point ? crm2gisRouteUrl(cook.value.point, pointB.value.point) : "",
 );
@@ -584,14 +599,17 @@ async function saveEdit() {
             <span class="route-badge bg-orange-500">А</span>
             <div class="min-w-0 flex-1">
               <p class="m-0 text-xs text-neutral-500">Забрать у повара</p>
-              <a v-if="pointA.url" :href="pointA.url" target="_blank" rel="noopener"
-                class="block font-medium" title="Открыть в 2GIS">
-                <template v-if="pointA.address">{{ pointA.address }}</template>
-                <template v-else-if="cookAddressLoading">Определяем адрес…</template>
-                <template v-else>Точка на карте ({{ pointA.coords }})</template>
-                <span class="whitespace-nowrap text-xs font-normal"> · 2GIS ↗</span>
-              </a>
-              <p v-else class="m-0 font-medium text-neutral-500">Повар не указал место на карте</p>
+              <div class="flex items-start gap-2">
+                <a v-if="pointA.url" :href="pointA.url" target="_blank" rel="noopener"
+                  class="min-w-0 flex-1 break-words font-medium" title="Открыть в 2GIS">
+                  <template v-if="pointA.address">{{ pointA.address }}</template>
+                  <template v-else-if="cookAddressLoading">Определяем адрес…</template>
+                  <template v-else>Точка на карте ({{ pointA.coords }})</template>
+                  <span class="whitespace-nowrap text-xs font-normal"> · 2GIS ↗</span>
+                </a>
+                <p v-else class="m-0 min-w-0 flex-1 font-medium text-neutral-500">Повар не указал место на карте</p>
+                <CopyButton v-if="pointACopy" :text="pointACopy" label="Скопировать адрес повара" />
+              </div>
               <p class="m-0 mt-1 text-neutral-700">
                 {{ cook.name }}<template v-if="cook.person && cook.person !== cook.name"> · {{ cook.person }}</template>
               </p>
@@ -604,12 +622,15 @@ async function saveEdit() {
             <span class="route-badge bg-emerald-600">Б</span>
             <div class="min-w-0 flex-1">
               <p class="m-0 text-xs text-neutral-500">Доставить клиенту</p>
-              <a v-if="pointB.url" :href="pointB.url" target="_blank" rel="noopener"
-                class="block font-medium" title="Открыть в 2GIS">
-                {{ pointB.address || "Точка на карте" }}
-                <span class="whitespace-nowrap text-xs font-normal"> · 2GIS ↗</span>
-              </a>
-              <p v-else class="m-0 font-medium">—</p>
+              <div class="flex items-start gap-2">
+                <a v-if="pointB.url" :href="pointB.url" target="_blank" rel="noopener"
+                  class="min-w-0 flex-1 break-words font-medium" title="Открыть в 2GIS">
+                  {{ pointB.address || "Точка на карте" }}
+                  <span class="whitespace-nowrap text-xs font-normal"> · 2GIS ↗</span>
+                </a>
+                <p v-else class="m-0 min-w-0 flex-1 font-medium">—</p>
+                <CopyButton v-if="pointBCopy" :text="pointBCopy" label="Скопировать адрес доставки" />
+              </div>
               <p v-if="addressDetails" class="m-0 text-neutral-600">{{ addressDetails }}</p>
               <p v-if="order.courierComment" class="m-0 mt-1 text-neutral-600">«{{ order.courierComment }}»</p>
               <p class="m-0 mt-1 text-neutral-700">{{ customer.name }}</p>
@@ -623,10 +644,10 @@ async function saveEdit() {
 
         <section v-if="readiness" class="rounded-xl border border-neutral-200 p-3">
           <h3 class="mb-1 text-sm font-semibold">Готовность</h3>
-          <dl class="m-0 grid grid-cols-[auto,1fr] gap-x-3 gap-y-1">
+          <dl class="m-0 grid grid-cols-1 gap-x-3 sm:grid-cols-[auto,1fr] sm:gap-y-1">
             <template v-for="r in readiness" :key="r.label">
               <dt class="text-neutral-500">{{ r.label }}</dt>
-              <dd class="m-0" :class="{ 'font-medium text-red-600': r.tone === 'warn', 'font-medium text-emerald-700': r.tone === 'ok' }">
+              <dd class="m-0 mb-1.5 sm:mb-0" :class="{ 'font-medium text-red-600': r.tone === 'warn', 'font-medium text-emerald-700': r.tone === 'ok' }">
                 {{ r.value }}
               </dd>
             </template>
@@ -636,7 +657,7 @@ async function saveEdit() {
         <section class="rounded-xl border border-neutral-200">
           <ul class="m-0 list-none divide-y divide-neutral-100 p-0">
             <li v-for="l in lines" :key="l.key" class="flex justify-between gap-3 px-3 py-2">
-              <span>
+              <span class="min-w-0 break-words">
                 {{ l.name }} <span class="text-neutral-500">× {{ l.qty }}</span>
                 <span class="block text-xs text-neutral-500">{{ lineInfo(l) }}</span>
               </span>
