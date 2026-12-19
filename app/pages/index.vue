@@ -11,6 +11,8 @@ type PlatformStats = {
   awaitingPaymentOrders: number;
   revenueTotal: number;
   revenueToday: number;
+  /** Rate for new orders, from the API; past orders keep the rate stored on them. */
+  commissionPercent?: number;
   commissionTotal: number;
   commissionToday: number;
   netPayoutTotal: number;
@@ -130,7 +132,7 @@ const statCards = computed(() => {
     },
     {
       key: "commission",
-      label: "Комиссия платформы (12%)",
+      label: s.commissionPercent != null ? `Комиссия платформы (${s.commissionPercent}%)` : "Комиссия платформы",
       value: formatMoney(s.commissionTotal),
       hint: `${formatMoney(s.commissionToday)} сегодня`,
     },
