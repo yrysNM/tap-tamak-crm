@@ -33,7 +33,7 @@ const drawerOpen = computed({
   set: (v: boolean) => emit("update:open", v),
 });
 
-// Only the statuses reachable from the current one (the API enforces the same map).
+// Any other status (the API allows the same), so a mistake can be undone.
 const statusOptions = computed(() =>
   nextVerificationStatuses(row.value?.status ?? "").map((s) => ({
     value: s,

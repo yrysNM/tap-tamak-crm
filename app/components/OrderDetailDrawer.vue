@@ -2,11 +2,13 @@
 import { message } from "ant-design-vue";
 import {
   formatOrderStatusLabel,
+  isOrderRollback,
   nextOrderStatuses,
   type OrderStatus,
 } from "~/constants/orderStatuses";
 import {
   formatPaymentStatusLabel,
+  isPaymentRollback,
   nextPaymentStatuses,
   type PaymentStatus,
 } from "~/constants/paymentStatuses";
@@ -246,21 +248,51 @@ const editTotal = computed(() => {
   return Math.max(0, dishes + delivery - discount);
 });
 
-// Only the statuses reachable from the current one (the API enforces the same map),
-// so an operator cannot skip a step, go back, or reopen a finished order by mistake.
-const statusOptions = computed(() =>
-  nextOrderStatuses(status.value).map((s) => ({
+// Only the statuses reachable from the current one (the API enforces the same map):
+// one step forward, or back to an earlier step to fix a mistake (marked "↩ вернуть").
+const ROLLBACK_SUFFIX = " · ↩ вернуть";
+const statusOptions = computed(() => {
+  // A cancelled order can be restored only while its payment still stands.
+  if (status.value === "CANCELLED" && paymentStatus.value !== "COMPLETED") return [];
+  return nextOrderStatuses(status.value).map((s) => ({
     value: s,
-    label: formatOrderStatusLabel(s),
+    label: formatOrderStatusLabel(s) + (isOrderRollback(status.value, s) ? ROLLBACK_SUFFIX : ""),
     dot: CRM_ORDER_STATUS_DOT[s],
-  })),
-);
+  }));
+});
 const paymentOptions = computed(() =>
   nextPaymentStatuses(paymentStatus.value, status.value).map((s) => ({
     value: s,
-    label: formatPaymentStatusLabel(s),
+    label: formatPaymentStatusLabel(s) + (isPaymentRollback(paymentStatus.value, s) ? ROLLBACK_SUFFIX : ""),
     dot: CRM_PAYMENT_STATUS_DOT[s],
   })),
+);
+
+/** Going back is asked once more, so a misclick does not undo progress. */
+const statusRollback = computed(
+  () => !!statusDraft.value && isOrderRollback(status.value, statusDraft.value),
+);
+const statusRollbackTitle = computed(() => {
+  if (!statusDraft.value) return "";
+  const from = formatOrderStatusLabel(status.value);
+  const to = formatOrderStatusLabel(statusDraft.value);
+  return status.value === "CANCELLED"
+    ? `Восстановить отменённый заказ в статус «${to}»?`
+    : `Вернуть заказ назад: «${from}» → «${to}»?`;
+});
+const paymentRollback = computed(
+  () => !!paymentDraft.value && isPaymentRollback(paymentStatus.value, paymentDraft.value),
+);
+const paymentRollbackTitle = computed(() => {
+  if (!paymentDraft.value) return "";
+  const from = formatPaymentStatusLabel(paymentStatus.value);
+  const to = formatPaymentStatusLabel(paymentDraft.value);
+  return `Вернуть статус оплаты: «${from}» → «${to}»?`;
+});
+const paymentRollbackDescription = computed(() =>
+  paymentStatus.value === "COMPLETED" && status.value !== "CANCELLED"
+    ? "Заказ снова будет ждать оплату. Если чека нет, через время на оплату он отменится сам."
+    : undefined,
 );
 
 /* ---------- actions ---------- */
@@ -492,7 +524,11 @@ async function saveEdit() {
             <UiSelect v-model="statusDraft" label="Статус заказа" :options="statusOptions"
               placeholder="Новый статус" class="flex-1" />
             <div class="contents">
-              <a-button class="h-10" :disabled="!statusDraft || statusDraft === status" :loading="busy === 'status'"
+              <a-popconfirm v-if="statusRollback" :title="statusRollbackTitle" ok-text="Да, вернуть"
+                cancel-text="Нет" @confirm="saveStatus">
+                <a-button class="h-10" :loading="busy === 'status'">OK</a-button>
+              </a-popconfirm>
+              <a-button v-else class="h-10" :disabled="!statusDraft || statusDraft === status" :loading="busy === 'status'"
                 @click="saveStatus">OK</a-button>
             </div>
           </div>
@@ -500,7 +536,12 @@ async function saveEdit() {
             <UiSelect v-model="paymentDraft" label="Статус оплаты" :options="paymentOptions"
               placeholder="Новый статус" class="flex-1" />
             <div class="contents">
-              <a-button class="h-10" :disabled="!paymentDraft || paymentDraft === paymentStatus" :loading="busy === 'payment'"
+              <a-popconfirm v-if="paymentRollback" :title="paymentRollbackTitle"
+                :description="paymentRollbackDescription" ok-text="Да, вернуть" cancel-text="Нет"
+                @confirm="savePayment">
+                <a-button class="h-10" :loading="busy === 'payment'">OK</a-button>
+              </a-popconfirm>
+              <a-button v-else class="h-10" :disabled="!paymentDraft || paymentDraft === paymentStatus" :loading="busy === 'payment'"
                 @click="savePayment">OK</a-button>
             </div>
           </div>
