@@ -310,7 +310,7 @@ function lineInfo(l: (typeof lines.value)[number]): string {
   return parts.join(" · ");
 }
 
-const totalPortions = computed(() => lines.value.reduce((s, l) => s + l.portions, 0));
+const totalDishes = computed(() => lines.value.reduce((s, l) => s + l.qty, 0));
 
 /* ---------- when the food is ready ---------- */
 
@@ -664,7 +664,7 @@ async function saveEdit() {
               <span class="whitespace-nowrap">{{ crmMoney(l.sum) }}</span>
             </li>
             <li v-if="lines.length > 1" class="flex justify-between px-3 py-2 text-neutral-600">
-              <span>Всего порций</span><span>{{ totalPortions }}</span>
+              <span>Всего блюд</span><span>{{ totalDishes }}</span>
             </li>
             <li v-if="money.delivery" class="flex justify-between px-3 py-2 text-neutral-600">
               <span>Доставка</span><span>{{ crmMoney(money.delivery) }}</span>
