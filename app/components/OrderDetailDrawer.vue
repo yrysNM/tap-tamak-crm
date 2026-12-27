@@ -119,9 +119,18 @@ const isAwaitingPayment = computed(
     status.value === "AWAITING_PAYMENT" &&
     (paymentStatus.value === "PENDING" || paymentStatus.value === "PROCESSING"),
 );
-const isClosed = computed(
-  () => status.value === "CANCELLED" || status.value === "DELIVERED" || status.value === "CONFIRMED",
-);
+const isCancelled = computed(() => status.value === "CANCELLED");
+/** What the admin should know before cancelling at this stage. */
+const cancelWarning = computed(() => {
+  const parts: string[] = [];
+  if (status.value === "DELIVERED" || status.value === "CONFIRMED") parts.push("Заказ уже доставлен.");
+  if (paymentStatus.value === "COMPLETED") {
+    parts.push(
+      "Клиент уже оплатил. Отмена не возвращает деньги: переведите их клиенту и поставьте статус оплаты «Возвращён».",
+    );
+  }
+  return parts.join(" ");
+});
 
 const receipt = computed(() => {
   const o = order.value;
@@ -713,7 +722,7 @@ async function saveEdit() {
 
         <section class="flex flex-wrap gap-2 border-t border-neutral-100 pt-3">
           <a-button class="flex-1 sm:flex-none" @click="startEdit">Редактировать</a-button>
-          <a-button v-if="!isClosed && !isAwaitingPayment" danger class="flex-1 sm:flex-none" @click="openCancel">
+          <a-button v-if="!isCancelled && !isAwaitingPayment" danger class="flex-1 sm:flex-none" @click="openCancel">
             Отменить заказ
           </a-button>
         </section>
@@ -752,9 +761,12 @@ async function saveEdit() {
 
     <a-modal v-model:open="cancelOpen" title="Отменить заказ" ok-text="Отменить заказ" cancel-text="Назад"
       :ok-button-props="{ danger: true, loading: busy === 'cancel' }" @ok="confirmCancel">
-      <p class="mb-2 text-sm text-neutral-600">Причину увидят клиент и повар.</p>
+      <p class="mb-2 text-sm text-neutral-600">
+        Сейчас: «{{ formatOrderStatusLabel(status) }}». Причина обязательна, её увидят клиент и повар.
+      </p>
+      <a-alert v-if="cancelWarning" type="warning" :message="cancelWarning" show-icon class="mb-3" />
       <a-textarea v-model:value="cancelReason" :rows="3" :maxlength="2000" show-count
-        placeholder="Например: оплата не поступила" />
+        placeholder="Например: оплата не поступила" class="mb-6" />
     </a-modal>
   </a-drawer>
 </template>

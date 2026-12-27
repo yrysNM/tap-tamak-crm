@@ -22,6 +22,8 @@ const props = withDefaults(
     pageSize?: number;
     showPagination?: boolean;
     showIndex?: boolean;
+    /** Rows react to a press (and Enter) with `row-click`, e.g. to open a drawer. */
+    clickable?: boolean;
   }>(),
   {
     loading: false,
@@ -32,12 +34,18 @@ const props = withDefaults(
     pageSize: undefined,
     showPagination: true,
     showIndex: true,
+    clickable: false,
   },
 );
 
 const emit = defineEmits<{
   "update:page": [page: number];
+  "row-click": [row: T];
 }>();
+
+function onRowClick(row: T) {
+  if (props.clickable) emit("row-click", row);
+}
 
 function alignClass(align?: UiTableColumn<T>["align"]) {
   if (align === "center") return "text-center";
@@ -106,7 +114,9 @@ function setPage(next: number) {
             </tr>
 
             <tr v-for="(row, rowIndex) in rows" v-else :key="rowKey ? rowKey(row, rowIndex) : rowIndex"
-              class="border-b border-neutral-100 last:border-b-0">
+              class="border-b border-neutral-100 last:border-b-0"
+              :class="{ 'cursor-pointer transition-colors hover:bg-neutral-50 focus-visible:bg-neutral-50': clickable }"
+              :tabindex="clickable ? 0 : undefined" @click="onRowClick(row)" @keydown.enter.self="onRowClick(row)">
               <td v-if="showIndex" class="w-12 px-4 py-3 text-right align-top tabular-nums text-neutral-400">
                 {{ rowNumber(rowIndex) }}
               </td>

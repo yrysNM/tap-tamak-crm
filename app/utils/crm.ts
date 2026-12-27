@@ -88,6 +88,13 @@ export function crmIsPdf(url: string): boolean {
   return /\.pdf($|\?)/i.test(url);
 }
 
+export function crmRoleLabel(role: string): string {
+  if (role === "USER") return "Клиент";
+  if (role === "COOK") return "Повар";
+  if (role === "ADMIN") return "Админ";
+  return role || "—";
+}
+
 /** `tel:` href from a phone string, or "" when empty. */
 export function crmTel(phone: unknown): string {
   if (typeof phone !== "string") return "";
