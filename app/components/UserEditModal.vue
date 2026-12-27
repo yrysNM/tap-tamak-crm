@@ -8,6 +8,12 @@ export type CrmUserRow = {
   role: string;
   isActive: boolean;
   imageUrl: string | null;
+  /** Set when the person has a cook profile. */
+  cookId: string | null;
+  businessName: string;
+  /** null when the person is not a cook. */
+  dishesCount: number | null;
+  menusCount: number | null;
 };
 
 const props = defineProps<{

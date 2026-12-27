@@ -29,10 +29,14 @@ const loading = ref(true);
 const error = ref("");
 const editOpen = ref(false);
 const editUser = ref<CrmUserRow | null>(null);
+const drawerOpen = ref(false);
+const drawerUserId = ref<string | null>(null);
 const data = ref<UsersResponse>({
   items: [],
   meta: { page: 1, limit: 20, total: 0, totalPages: 1 },
 });
+// Taken from the list, so the drawer follows an edit made from it.
+const drawerUser = computed(() => data.value.items.find((u) => u.id === drawerUserId.value) ?? null);
 
 const roleOptions = [
   { value: "", label: "Все роли" },
@@ -57,7 +61,9 @@ const tableColumns: UiTableColumn<CrmUserRow>[] = [
       [row.firstName, row.lastName].filter(Boolean).join(" ").trim() || "—",
   },
   { key: "phone", label: "Телефон", cellClass: "whitespace-nowrap text-xs" },
-  { key: "role", label: "Роль", cellClass: "whitespace-nowrap text-xs" },
+  { key: "role", label: "Роль", cellClass: "whitespace-nowrap text-xs", value: (row) => crmRoleLabel(row.role) },
+  { key: "menusCount", label: "Меню", align: "right" },
+  { key: "dishesCount", label: "Блюда", align: "right" },
   { key: "isActive", label: "Статус", cellClass: "whitespace-nowrap" },
   { key: "actions", label: "", align: "right", cellClass: "whitespace-nowrap" },
 ];
@@ -91,6 +97,10 @@ function normalizeUser(item: Record<string, unknown>): CrmUserRow {
       typeof item.imageUrl === "string" && item.imageUrl.trim()
         ? item.imageUrl
         : null,
+    cookId: typeof item.cookId === "string" && item.cookId ? item.cookId : null,
+    businessName: typeof item.businessName === "string" ? item.businessName.trim() : "",
+    dishesCount: typeof item.dishesCount === "number" ? item.dishesCount : null,
+    menusCount: typeof item.menusCount === "number" ? item.menusCount : null,
   };
 }
 
@@ -188,6 +198,11 @@ function openEdit(row: CrmUserRow) {
   editOpen.value = true;
 }
 
+function openDrawer(row: CrmUserRow) {
+  drawerUserId.value = row.id;
+  drawerOpen.value = true;
+}
+
 function onEditSuccess() {
   loadUsers();
 }
@@ -212,7 +227,7 @@ onMounted(() => {
       <div>
         <h1 class="text-2xl font-semibold text-neutral-900">Пользователи</h1>
         <p class="mt-1 text-sm text-neutral-500">
-          Список аккаунтов, статус и редактирование профиля
+          Нажмите на человека, чтобы посмотреть его меню и блюда
         </p>
       </div>
       <button
@@ -271,7 +286,9 @@ onMounted(() => {
       :total="data.meta.total"
       :page-size="data.meta.limit"
       :row-key="(row) => row.id"
+      clickable
       empty-text="Пользователи не найдены."
+      @row-click="openDrawer"
       @update:page="(nextPage) => (filters.page = nextPage)"
     >
       <template #cell-imageUrl="{ row }">
@@ -305,12 +322,18 @@ onMounted(() => {
         <button
           type="button"
           class="cursor-pointer rounded-md border border-neutral-200 bg-white px-2.5 py-1 text-xs font-medium text-primary transition hover:border-primary/40 hover:bg-primary/5"
-          @click="openEdit(row)"
+          @click.stop="openEdit(row)"
         >
           Изменить
         </button>
       </template>
     </UiTable>
+
+    <UserFoodDrawer
+      v-model:open="drawerOpen"
+      :user="drawerUser"
+      @edit="drawerUser && openEdit(drawerUser)"
+    />
 
     <UserEditModal
       v-model:open="editOpen"
