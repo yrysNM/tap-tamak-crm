@@ -100,11 +100,12 @@ function barPath(p: Point): string {
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
 const isLong = computed(() => span.value > 2 * 86400);
+const isDaily = computed(() => props.bucketSeconds >= 86400);
 
 const xTicks = computed(() => {
   const hours = span.value > 7200;
   const minGap = isLong.value ? 48 : 44;
-  const steps = isLong.value ? [24, 48] : hours ? [3, 4, 6, 12] : [10, 15, 30];
+  const steps = isLong.value ? [24, 48, 120, 240, 480] : hours ? [3, 4, 6, 12] : [10, 15, 30];
   const fits = (s: number) =>
     (plotW.value * s * (hours ? 3600 : 60)) / span.value >= minGap;
   const step = steps.find(fits) ?? steps[steps.length - 1]!;
@@ -112,11 +113,12 @@ const xTicks = computed(() => {
   if (hours) d.setHours(0, 0, 0, 0);
   else d.setMinutes(0, 0, 0);
   const ticks: { x: number; label: string }[] = [];
-  while (d.getTime() / 1000 <= props.to) {
+  while (d.getTime() / 1000 < props.to) {
     const t = d.getTime() / 1000;
     if (t >= props.from) {
       ticks.push({
-        x: PAD.left + ((t - props.from) / span.value) * plotW.value,
+        // A day's name goes under its point, an hour under its start.
+        x: isDaily.value ? x(t) : PAD.left + ((t - props.from) / span.value) * plotW.value,
         label: isLong.value
           ? `${pad2(d.getDate())}.${pad2(d.getMonth() + 1)}`
           : `${pad2(d.getHours())}:${pad2(d.getMinutes())}`,
@@ -131,7 +133,9 @@ const xTicks = computed(() => {
 function timeLabel(t: number): string {
   const d = new Date(t * 1000);
   const time = `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
-  return span.value > 7200 ? `${pad2(d.getDate())}.${pad2(d.getMonth() + 1)} ${time}` : time;
+  const date = `${pad2(d.getDate())}.${pad2(d.getMonth() + 1)}`;
+  if (isDaily.value) return date;
+  return span.value > 7200 ? `${date} ${time}` : time;
 }
 
 /** Bars are counts, so their headline is the total; lines show the highest value. */
